@@ -9,8 +9,9 @@ import 'zen_save_file_port.dart';
 ///
 /// Returns true once the file was written, and false when the person cancelled — which writes
 /// nothing and is not an error. A write the platform refused (no space, a destination that cannot
-/// be written, a name it rejects) throws a [ZenSaveFileError], so a refusal the platform reports is
-/// never mistaken for a cancel or for a save.
+/// be written, a name it rejects) throws a [ZenSaveFileError], so a refused write is never mistaken
+/// for a cancel or for a save. On Linux false can also mean that the desktop's file chooser failed:
+/// nothing was written, and the plugin reports no error.
 ///
 /// On the web, true means the download was handed to the browser, not that a file was kept: the
 /// browser can still block it, fail to write it, or let the person dismiss its own prompt, and it

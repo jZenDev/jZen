@@ -988,7 +988,7 @@ tasks:
       - ./mvnw -B test
 
   test:client:
-    desc: Run Dart and Flutter tests
+    desc: Run Dart and Flutter tests (needs Chrome)
     dir: "{{.CLIENT_DIR}}"
     silent: true
     cmds:
@@ -1033,14 +1033,16 @@ tasks:
         if [ "$found" -eq 0 ]; then
           echo "No Dart packages migrated yet - nothing to test. (ROADMAP step 2.)"
         fi
-      # Browser suites. The loop above runs on the host, which skips a `@TestOn('browser')` file
-      # without saying so, so each one is named here. Compiled to WebAssembly, as the web ships;
-      # needs Chrome, and fails without it.
+      # The loop above runs on the host, which skips a `@TestOn('browser')` file without saying so,
+      # so each such file under client/ is named here, and a new one runs only once it is added.
+      # Compiled to WebAssembly, as the web ships; needs Chrome (or CHROME_EXECUTABLE), and fails
+      # without it.
       - |
         set -e
         echo ">> flutter test --platform chrome --wasm (./zen_save_file)"
-        cd zen_save_file
-        flutter test --platform chrome --wasm --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM=web test/zen_save_file_web_test.dart
+        (cd zen_save_file && flutter test --platform chrome --wasm --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM=web test/zen_save_file_web_test.dart)
+        echo ">> dart test -p chrome --compiler dart2wasm (./zen_transport)"
+        (cd zen_transport && dart test test/session_client_web_test.dart -p chrome --compiler dart2wasm)
 
   test:apps:
     desc: Run the application examples' tests (Dart clients + Java servers)
@@ -1102,7 +1104,7 @@ tasks:
       Two seams are covered. The codec selector, which resolves per ZEN_ENV and platform; and the
       session client, whose web branch reads the CSRF cookie through dart:js_interop - run under
       BOTH web compilers, because dart2js and dart2wasm accept different things and the app ships
-      as WebAssembly.
+      as WebAssembly. `test:client` also runs the session client's dart2wasm row.
     dir: "{{.CLIENT_DIR}}/zen_transport"
     silent: true
     cmds:

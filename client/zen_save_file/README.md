@@ -8,15 +8,18 @@ final saved = await zenSaveFile('export.json', bytes, mimeType: 'application/jso
 if (saved) {
   // written (on the web: handed to the browser's downloads)
 } else {
-  // the person cancelled: nothing was written, and that is not an error
+  // the person cancelled: nothing was written, and that is not an error (Linux: see below)
 }
 ```
 
 - iOS and Android: the platform's own save or share-to-Files sheet.
 - macOS, Windows, Linux: the save panel.
 - Web: a download. See "What `true` means on the web".
-- A write the platform refuses throws a `ZenSaveFileError`, so a refusal the platform reports is
-  never answered as a cancel or as saved.
+- A write the platform refuses throws a `ZenSaveFileError`, so a refused write is never answered
+  as a cancel or as saved.
+- On Linux `false` is not only a cancel: the plugin also answers it, with no error, when the
+  desktop's file chooser portal reports that the request failed or ends without a response. Read
+  from `file_picker_linux`'s source, not run.
 
 The sheet is `file_picker`'s `saveFile`, which writes the bytes itself on every platform. On iOS
 and macOS it is a Swift package (`file_picker_darwin` ships a `Package.swift`), so no runner needs a

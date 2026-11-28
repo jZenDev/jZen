@@ -7,8 +7,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 /// check the capability's rules without a device.
 abstract interface class ZenSaveFilePort {
   /// Shows the platform's save surface for [bytes] named [name]. True once written, or on the web
-  /// once the download was started; false when the person cancelled; throws when the platform
-  /// refused the save.
+  /// once the download was started; false when the person cancelled (see `zenSaveFile` for Linux);
+  /// throws when the platform refused the save.
   Future<bool> save(String name, Uint8List bytes, String mimeType);
 }
 

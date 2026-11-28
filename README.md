@@ -158,10 +158,11 @@ and `deploy:cloudrun` is **release**. The `desc` in `task --list` tells you whic
 
 ## 🏁 Quick start — running it
 
-Prerequisites: the Supabase CLI, Docker (running), and gcloud. Everything the build itself
-consumes is **version-pinned**, and each pin lives in the file its own ecosystem already reads —
-there is no universal version manager over the top, for the same reason the orchestrator does not
-replace `mvnw`/`dart pub`/`pnpm`:
+Prerequisites: the Supabase CLI, Docker (running), gcloud, and Google Chrome, which
+`task test:client` runs its browser tests in (set `CHROME_EXECUTABLE` to one Flutter does not
+find). Everything the build itself consumes is **version-pinned**, and each pin lives in the file
+its own ecosystem already reads — there is no universal version manager over the top, for the same
+reason the orchestrator does not replace `mvnw`/`dart pub`/`pnpm`:
 
 | Pin | File | Applied by |
 |---|---|---|

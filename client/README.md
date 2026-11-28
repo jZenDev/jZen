@@ -102,8 +102,9 @@ task test:client     # run every package's Dart/Flutter tests
 
 `task test:client` iterates the workspace members (neither `dart test` nor `flutter test`
 aggregates a workspace): a Flutter package runs under `flutter test` with the host `ZEN_PLATFORM`
-and `ZEN_ENV=dev`; a pure-Dart package runs under `dart test`. To run one package's tests
-directly:
+and `ZEN_ENV=dev`; a pure-Dart package runs under `dart test`. It then runs the browser tests of
+`zen_save_file` and `zen_transport` in headless Chrome, compiled to WebAssembly, so it needs Chrome
+(`CHROME_EXECUTABLE` names one that Flutter does not find). To run one package's tests directly:
 
 ```bash
 cd client/zen_transport && dart test test/zen_client_test.dart

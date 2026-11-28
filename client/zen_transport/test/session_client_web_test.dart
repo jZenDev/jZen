@@ -6,9 +6,9 @@ library;
 // This file exists because the native half is invisible proof of nothing here: `session_client_io`
 // and `session_client_web` are selected by a compile-time conditional import, so the VM suite that
 // covers one never compiles the other. A web-only mistake - an interop declaration that does not
-// resolve, a dart2wasm-incompatible construct - is a green `task test` and a broken app. Run it
+// resolve, a dart2wasm-incompatible construct - passes the VM suite and breaks the app. Run it
 // with `dart test -p chrome` (and again with `--compiler dart2wasm`); `task test:client:matrix`
-// does both.
+// does both, and `task test:client` the dart2wasm one.
 import 'dart:js_interop';
 
 import 'package:test/test.dart';

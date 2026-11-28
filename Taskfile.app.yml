@@ -796,20 +796,25 @@ tasks:
       WHY A GATE. Without it the build succeeds, every suite passes (they stand in for the plugin),
       and `zenSaveFile` throws before any panel opens, when a person presses the button.
 
-      Every Dart package under DART_ROOTS (default: CLIENT_DIR) with a `macos/Runner` is resolved
-      with `flutter pub get`, so it needs Flutter and a first run may need the network. Pub's own
-      package graph says whether the runner depends on zen_save_file, directly or through other
-      packages; `dev_dependencies` do not count. For each that does, every `*.entitlements` under
-      `macos/Runner` is read, plus every file the application target is signed with according to
-      the Xcode project or an .xcconfig; a build configuration that names none fails too. A runner
-      that does not use the package is left alone, and this runs on any host: nothing is built.
+      It looks at the Dart packages git tracks under DART_ROOTS (default: CLIENT_DIR), as
+      `test:client` does, so a runner outside those roots, untracked or ignored is not checked.
+      Each one with a macOS runner is resolved with `flutter pub get`, so it needs Flutter and a
+      first run may need the network. Pub's own package graph says whether the runner depends on
+      zen_save_file, directly or through other packages; `dev_dependencies` do not count. For each
+      that does, every `*.entitlements` file under `macos/Runner` must grant the key. A runner that
+      does not use the package needs nothing, and this runs on any host: nothing is built.
 
-      It also exits non-zero when it could not look — a root that does not exist or holds no
-      package, a resolution that fails, a file it cannot read — because "we did not look" never
-      shares an exit code with "clean". NO EXEMPTIONS: the plugin checks the running app,
-      sandboxed or not, so there is no runner that uses the package and can do without the key.
-      It reads the project's files, not a built app, so a signing step that rewrites entitlements
-      afterwards is not seen.
+      WHAT IT DOES NOT READ: the Xcode project, `.xcconfig` files and the built app. An
+      entitlements file kept outside `macos/Runner`, a build configuration signed with none, or a
+      signing step that rewrites entitlements is not seen. A runner that uses the package with no
+      such file under `macos/Runner` fails.
+
+      It also exits non-zero when it could not look — a root that does not exist, is not in a git
+      work tree or tracks no package, a resolution that fails, a file it cannot read — because "we
+      did not look" never shares an exit code with "clean". NO EXEMPTIONS: the plugin asks the
+      running app for the key, sandboxed or not, and zen_save_file never calls
+      `FilePicker.skipEntitlementsChecks()`; an app that calls it itself loses nothing by adding
+      the key.
 
       Part of `test:client`, so an application that already runs that gate inherits this one with
       no change of its own. Implementation: `scripts/verify-save-file-entitlements.py`, covered by

@@ -42,12 +42,17 @@ others you added. Put this inside the `<dict>` of each, next to what is there:
   files, not save one. Replace it with the read-write key, which covers opening too.
 - **Sandboxed or not**, the plugin asks for the key before it shows the panel. Without it,
   `zenSaveFile` throws a `ZenSaveFileError` (`ENTITLEMENT_REQUIRED_WRITE`) and no panel opens.
+  `zen_save_file` never turns that check off. (`file_picker` has a call that does,
+  `FilePicker.skipEntitlementsChecks()`, for apps that are not sandboxed.)
 - **Nothing else fails.** The app builds and tests that stand in for the plugin pass, in debug and
   release alike, until a person presses the button. Rebuild the app after editing the files.
 
-An application whose Taskfile includes jZen's `Taskfile.app.yml` has this checked:
-`verify:save-file-entitlements`, a step of `test:client`, fails for any macOS runner that depends on
-this package, directly or through another, without the key in each file.
+An application whose Taskfile includes jZen's `Taskfile.app.yml` has this checked by
+`verify:save-file-entitlements`, a step of `test:client`. It looks at the packages git tracks under
+`DART_ROOTS` (default: `CLIENT_DIR`) and fails for a macOS runner among them that depends on this
+package, directly or through another, when a `*.entitlements` file under its `macos/Runner` lacks the
+key, or there is none. It does not read the Xcode project, so a file kept elsewhere or a build
+configuration signed with no entitlements is not caught.
 
 ## What `true` means on the web
 

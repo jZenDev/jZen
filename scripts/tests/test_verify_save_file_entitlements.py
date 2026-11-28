@@ -7,9 +7,9 @@ reaches it, and that "we did not look" (no package, unresolved dependencies, an 
 entitlements file) never exits like "clean".
 
 The pub resolution is stubbed: each fixture writes the `.dart_tool/package_graph.json` that
-`flutter pub get` would, and a stand-in `flutter` that only records or fails the call. The Xcode
-project is not invented: `RealRunner` copies zen_demo's own, so the project reader is held to the
-format Flutter actually writes.
+`flutter pub get` would, and a stand-in `flutter` that only records or fails the call. Each fixture
+is a git work tree, because the gate reads the packages git tracks. The runner is not only invented:
+`RealRunner` copies zen_demo's own entitlements files.
 
 Written to the 3.9 floor, stdlib only (`unittest`, not pytest).
 """
@@ -23,6 +23,7 @@ import json
 import os
 import plistlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -47,6 +48,15 @@ SANDBOX = "com.apple.security.app-sandbox"
 
 GOOD = {SANDBOX: True, READ_WRITE: True}
 
+# An Xcode project whose application target signs Release with no entitlements file at all.
+SIGNS_NOTHING = (
+    "\t\tTT /* Runner */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = LL;\n"
+    '\t\t\tname = Runner;\n\t\t\tproductType = "com.apple.product-type.application";\n\t\t};\n'
+    "\t\tLL /* list */ = {\n\t\t\tisa = XCConfigurationList;\n"
+    "\t\t\tbuildConfigurations = (\n\t\t\t\tRR,\n\t\t\t);\n\t\t};\n"
+    "\t\tRR /* Release */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tname = Release;\n\t\t};\n"
+)
+
 
 def write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,64 +70,6 @@ def entitlements(path: Path, values: dict) -> Path:
     return path
 
 
-def project(configs: "dict[str, str | None]", project_level: "str | None" = None,
-            extension: "str | None" = None) -> str:
-    """A pbxproj with one application target (Runner) whose configurations name `configs`.
-
-    A value of None means the configuration sets no CODE_SIGN_ENTITLEMENTS. `extension` adds an app
-    extension target signed with that file.
-    """
-    out = ["// !$*UTF8*$!", "{", "\tobjects = {"]
-
-    def target(ident: str, name: str, kind: str, list_id: str) -> None:
-        out.extend([
-            f"\t\t{ident} /* {name} */ = {{",
-            "\t\t\tisa = PBXNativeTarget;",
-            f'\t\t\tbuildConfigurationList = {list_id} /* list for "{name}" */;',
-            f"\t\t\tname = {name};",
-            f'\t\t\tproductType = "com.apple.product-type.{kind}";',
-            "\t\t};",
-        ])
-
-    def config(ident: str, name: str, value: "str | None") -> None:
-        out.extend([f"\t\t{ident} /* {name} */ = {{", "\t\t\tisa = XCBuildConfiguration;",
-                    "\t\t\tbuildSettings = {"])
-        if value is not None:
-            out.append(f"\t\t\t\tCODE_SIGN_ENTITLEMENTS = {value};")
-        out.extend(["\t\t\t\tPRODUCT_NAME = x;", "\t\t\t};", f"\t\t\tname = {name};", "\t\t};"])
-
-    def config_list(ident: str, ids: "list[str]") -> None:
-        out.extend([f"\t\t{ident} /* list */ = {{", "\t\t\tisa = XCConfigurationList;",
-                    "\t\t\tbuildConfigurations = ("])
-        out.extend(f"\t\t\t\t{i} /* c */," for i in ids)
-        out.extend(["\t\t\t);", "\t\t};"])
-
-    out.extend(["\t\tPP0000 /* Project object */ = {", "\t\t\tisa = PBXProject;",
-                "\t\t\tbuildConfigurationList = PL0000 /* project list */;", "\t\t};"])
-    project_ids, target_ids = [], []
-    for n, (name, value) in enumerate(configs.items()):
-        target_ids.append(f"TC000{n}")
-        project_ids.append(f"PC000{n}")
-        config(f"TC000{n}", name, value)
-        config(f"PC000{n}", name, project_level)
-    target("TT0000", "Runner", "application", "TL0000")
-    config_list("TL0000", target_ids)
-    config_list("PL0000", project_ids)
-    if extension is not None:
-        config("EC0000", "Release", extension)
-        config_list("EL0000", ["EC0000"])
-        target("ET0000", "Share", "app-extension", "EL0000")
-    out.extend(["\t};", "}"])
-    return "\n".join(out) + "\n"
-
-
-FLUTTER_LAYOUT = {
-    "Debug": "Runner/DebugProfile.entitlements",
-    "Release": "Runner/Release.entitlements",
-    "Profile": "Runner/DebugProfile.entitlements",
-}
-
-
 class Fixture(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -127,6 +79,10 @@ class Fixture(unittest.TestCase):
         os.chdir(self.root)
         self.addCleanup(os.chdir, self._cwd)
         self.resolved: "list[Path]" = []
+        self.git("init", "-q")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
 
     def package(self, rel: str, name: str, workspace: bool = False) -> Path:
         extra = "resolution: workspace\n" if workspace else ""
@@ -143,24 +99,31 @@ class Fixture(unittest.TestCase):
               json.dumps({"configVersion": 1, "roots": roots, "packages": packages}))
 
     def runner(self, rel: str = "client/app", name: str = "app", deps: "list[str] | None" = None,
-               debug: "dict | None" = GOOD, release: "dict | None" = GOOD,
-               pbxproj: "str | None" = None) -> Path:
+               debug: "dict | None" = GOOD, release: "dict | None" = GOOD) -> Path:
         pkg = self.package(rel, name)
         direct = ["zen_save_file"] if deps is None else deps
         self.graph(pkg, [name], {name: direct, "zen_save_file": ["file_picker"], "file_picker": []})
-        write(pkg / "macos/Runner.xcodeproj/project.pbxproj", pbxproj or project(FLUTTER_LAYOUT))
+        (pkg / "macos/Runner.xcodeproj").mkdir(parents=True, exist_ok=True)
         if debug is not None:
             entitlements(pkg / "macos/Runner/DebugProfile.entitlements", debug)
         if release is not None:
             entitlements(pkg / "macos/Runner/Release.entitlements", release)
         return pkg
 
-    def scan(self, *paths: str):
+    def scan(self, *paths: str, track: bool = True):
+        if track:
+            self.git("add", "-A")
         return ve.scan(list(paths) or ["client"], resolve=self._resolve)
 
     def _resolve(self, package: Path) -> "str | None":
         self.resolved.append(package.resolve())
         return None
+
+    def main(self, *args: str) -> "tuple[int, str]":
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ve.main(list(args))
+        return code, out.getvalue()
 
     def assert_clean(self, result) -> None:
         self.assertEqual(([str(h) for h in result.hits], result.errors), ([], []))
@@ -204,64 +167,60 @@ class TheDefect(Fixture):
         self.runner(release={SANDBOX: False})
         self.assertEqual(self.hit_files(self.scan()), ["Release.entitlements"])
 
-    def test_a_file_under_runner_that_no_configuration_names_is_still_checked(self) -> None:
+    def test_every_file_under_runner_counts_whatever_its_name(self) -> None:
         pkg = self.runner()
         entitlements(pkg / "macos/Runner/Profile.entitlements", {SANDBOX: True})
-        self.assertEqual(self.hit_files(self.scan()), ["Profile.entitlements"])
-
-    def test_a_file_a_configuration_names_outside_runner_is_checked(self) -> None:
-        pkg = self.runner(pbxproj=project({"Release": '"$(SRCROOT)/Signing/Store.entitlements"'}))
-        entitlements(pkg / "macos/Signing/Store.entitlements", {SANDBOX: True})
-        self.assertEqual(self.hit_files(self.scan()), ["Store.entitlements"])
-
-    def test_a_project_level_setting_is_inherited(self) -> None:
-        pkg = self.runner(pbxproj=project({"Release": None}, project_level="Other.entitlements"))
-        entitlements(pkg / "macos/Other.entitlements", {SANDBOX: True})
-        self.assertEqual(self.hit_files(self.scan()), ["Other.entitlements"])
-
-    def test_a_conditional_setting_is_read(self) -> None:
-        text = project({"Release": "Runner/Release.entitlements"}).replace(
-            "CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;",
-            "CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;\n"
-            '\t\t\t\t"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Mac.entitlements;',
-        )
-        pkg = self.runner(pbxproj=text)
-        entitlements(pkg / "macos/Mac.entitlements", {SANDBOX: True})
-        self.assertEqual(self.hit_files(self.scan()), ["Mac.entitlements"])
-
-    def test_an_xcconfig_setting_is_read(self) -> None:
-        pkg = self.runner(pbxproj=project({"Release": None}))
-        write(pkg / "macos/Runner/Configs/Release.xcconfig",
-              "// signing\nCODE_SIGN_ENTITLEMENTS = Signing/X.entitlements // why\n")
-        entitlements(pkg / "macos/Signing/X.entitlements", {SANDBOX: True})
-        self.assertEqual(self.hit_files(self.scan()), ["X.entitlements"])
-
-    def test_an_app_extension_is_not_the_runner(self) -> None:
-        pkg = self.runner(pbxproj=project(FLUTTER_LAYOUT, extension="Share/Share.entitlements"))
-        entitlements(pkg / "macos/Share/Share.entitlements", {SANDBOX: True})
-        self.assert_clean(self.scan())
-
-    def test_a_configuration_signed_with_no_entitlements_at_all_fails(self) -> None:
-        self.runner(pbxproj=project({"Debug": "Runner/DebugProfile.entitlements", "Release": None}))
-        result = self.scan()
-        self.assertEqual(len(result.hits), 1)
-        self.assertIn("Release", str(result.hits[0]))
-
-    def test_an_empty_setting_overrides_the_project_and_signs_with_none(self) -> None:
-        pkg = self.runner(pbxproj=project({"Release": '""'}, project_level="Runner/Release.entitlements"))
-        self.assertTrue((pkg / "macos/Runner/Release.entitlements").is_file())
-        result = self.scan()
-        self.assertEqual(len(result.hits), 1)
-        self.assertIn("Release", str(result.hits[0]))
+        entitlements(pkg / "macos/Runner/Flavors/Store.entitlements", {SANDBOX: True})
+        self.assertEqual(self.hit_files(self.scan()), ["Profile.entitlements", "Store.entitlements"])
 
     def test_main_exits_non_zero_and_says_what_to_add(self) -> None:
         self.runner(release={SANDBOX: True})
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = ve.main(["--flutter", sys.executable, "--no-resolve", "client"])
+        self.git("add", "-A")
+        code, out = self.main("--no-resolve", "client")
         self.assertEqual(code, 1)
-        self.assertIn("client/app/macos/Runner/Release.entitlements", out.getvalue())
-        self.assertIn(f"<key>{READ_WRITE}</key>", out.getvalue())
+        self.assertIn("client/app/macos/Runner/Release.entitlements", out)
+        self.assertIn(f"<key>{READ_WRITE}</key>", out)
+
+
+class TheXcodeProjectIsNotRead(Fixture):
+    """The verdict is about the files under macos/Runner, and says so."""
+
+    def test_a_pass_says_what_was_not_looked_at(self) -> None:
+        # Release signed with nothing at all: only Debug names a file, in an .xcconfig.
+        pkg = self.runner(release=None)
+        write(pkg / "macos/Runner.xcodeproj/project.pbxproj", SIGNS_NOTHING)
+        write(pkg / "macos/Runner/Configs/Debug.xcconfig",
+              "CODE_SIGN_ENTITLEMENTS = Runner/DebugProfile.entitlements\n")
+        self.git("add", "-A")
+        code, out = self.main("--no-resolve", "client")
+        self.assertEqual(code, 0, out)
+        self.assertIn("under macos/Runner", out)
+        self.assertIn("the Xcode project is not read", out)
+
+    def test_signing_settings_neither_pass_nor_fail_a_runner(self) -> None:
+        settings = {
+            "a second application target": (
+                "macos/Runner.xcodeproj/project.pbxproj",
+                '\t\tAA /* Helper */ = {\n\t\t\tisa = PBXNativeTarget;\n'
+                '\t\t\tproductType = "com.apple.product-type.application";\n\t\t};\n'),
+            "a variable in the path": (
+                "macos/Runner.xcodeproj/project.pbxproj",
+                'CODE_SIGN_ENTITLEMENTS = "$(TARGET_NAME)/x.entitlements";\n'),
+            "an xcconfig elsewhere": (
+                "macos/Config/Release.xcconfig",
+                "CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements\n"),
+        }
+        for name, (rel, text) in settings.items():
+            with self.subTest(name):
+                pkg = self.runner()
+                write(pkg / rel, text)
+                self.assert_clean(self.scan())
+                (pkg / rel).unlink()
+
+    def test_an_app_extension_beside_runner_keeps_its_own_file(self) -> None:
+        pkg = self.runner()
+        entitlements(pkg / "macos/Share/Share.entitlements", {SANDBOX: True})
+        self.assert_clean(self.scan())
 
 
 class WhoUsesThePackage(Fixture):
@@ -293,7 +252,6 @@ class WhoUsesThePackage(Fixture):
         pkg = self.package("client/app", "app", workspace=True)
         write(self.root / "client/pubspec.yaml", "name: ws\nworkspace:\n  - app\n")
         self.graph(self.root / "client", ["ws", "app"], {"app": ["zen_save_file"], "ws": []})
-        write(pkg / "macos/Runner.xcodeproj/project.pbxproj", project(FLUTTER_LAYOUT))
         entitlements(pkg / "macos/Runner/DebugProfile.entitlements", {SANDBOX: True})
         entitlements(pkg / "macos/Runner/Release.entitlements", {SANDBOX: True})
         # A graph left from before the package joined the workspace must not be believed.
@@ -304,8 +262,6 @@ class WhoUsesThePackage(Fixture):
         pkg = self.package("client/app", "app", workspace=True)
         self.graph(self.root / "client", ["app"], {"app": ["zen_save_file"]})
         entitlements(pkg / "macos/Runner/Release.entitlements", {SANDBOX: True})
-        write(pkg / "macos/Runner.xcodeproj/project.pbxproj",
-              project({"Release": "Runner/Release.entitlements"}))
         self.assertEqual(len(self.scan("client/app").hits), 1)
 
     def test_every_runner_is_resolved_before_its_graph_is_read(self) -> None:
@@ -314,6 +270,21 @@ class WhoUsesThePackage(Fixture):
         self.package("client/lib_only", "lib_only")
         self.scan()
         self.assertEqual(self.resolved, [one, two])
+
+    def test_a_package_git_does_not_track_is_left_alone(self) -> None:
+        # As in test:client: a scratch or ignored runner is not part of the application.
+        one = self.runner("client/one", "one")
+        write(self.root / ".gitignore", "client/ignored/\n")
+        self.runner("client/ignored", "ignored", release={SANDBOX: True})
+        self.git("add", "-A")
+        self.runner("client/untracked", "untracked", release={SANDBOX: True})
+        result = self.scan(track=False)
+        self.assert_clean(result)
+        self.assertEqual((self.resolved, result.packages), ([one], 1))
+
+    def test_a_root_that_is_itself_the_package(self) -> None:
+        self.runner(release={SANDBOX: True})
+        self.assertEqual(len(self.scan("client/app").hits), 1)
 
     def test_a_plugin_with_a_macos_folder_is_not_a_runner(self) -> None:
         pkg = self.package("client/plugin", "plugin")
@@ -334,8 +305,14 @@ class NothingPassesVacuously(Fixture):
         (self.root / "client").mkdir()
         self.assert_error(self.scan(), "no Dart package")
 
+    def test_a_root_outside_a_git_work_tree(self) -> None:
+        self.runner()
+        shutil.rmtree(self.root / ".git")
+        self.assert_error(self.scan(track=False), "git ls-files")
+
     def test_a_failed_resolution(self) -> None:
         self.runner()
+        self.git("add", "-A")
         result = ve.scan(["client"], resolve=lambda _p: "pub get exited 66")
         self.assert_error(result, "pub get exited 66")
 
@@ -359,73 +336,45 @@ class NothingPassesVacuously(Fixture):
         write(pkg / "pubspec.yaml", "version: 1.0.0\n")
         self.assert_error(self.scan(), "no package name")
 
-    def test_a_user_with_no_entitlements_file(self) -> None:
-        self.runner(debug=None, release=None, pbxproj=project({"Release": None}))
-        result = self.scan()
-        self.assertTrue(result.hits or result.errors)
-
-    def test_a_named_file_that_is_missing(self) -> None:
-        self.runner(release=None)
-        self.assert_error(self.scan(), "Release.entitlements")
+    def test_a_user_with_no_entitlements_file_under_runner(self) -> None:
+        pkg = self.runner(debug=None, release=None)
+        (pkg / "macos/Runner").mkdir()
+        entitlements(pkg / "macos/Signing/Release.entitlements", GOOD)
+        self.assert_error(self.scan(), "no *.entitlements file under")
 
     def test_a_file_that_is_not_a_plist(self) -> None:
         pkg = self.runner()
         write(pkg / "macos/Runner/Release.entitlements", "not a plist")
         self.assert_error(self.scan(), "could not be read")
 
-    def test_a_setting_with_a_variable_this_gate_cannot_resolve(self) -> None:
-        self.runner(pbxproj=project({"Release": '"Runner/$(CONFIGURATION).entitlements"'}))
-        self.assert_error(self.scan(), "$(CONFIGURATION)")
-
-    def test_a_missing_xcode_project(self) -> None:
-        pkg = self.runner()
-        shutil.rmtree(pkg / "macos/Runner.xcodeproj")
-        self.assert_error(self.scan(), "project.pbxproj")
-
-    def test_a_project_with_no_application_target(self) -> None:
-        self.runner(pbxproj="// !$*UTF8*$!\n{\n}\n")
-        self.assert_error(self.scan(), "no application target")
-
     def test_a_flutter_command_that_is_not_there(self) -> None:
         self.runner()
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = ve.main(["--flutter", "no-such-flutter", "client"])
+        self.git("add", "-A")
+        code, out = self.main("--flutter", "no-such-flutter", "client")
         self.assertEqual(code, 1)
-        self.assertIn("no-such-flutter", out.getvalue())
+        self.assertIn("no-such-flutter", out)
 
     def test_a_flutter_command_that_fails(self) -> None:
         self.runner()
-        out = io.StringIO()
+        self.git("add", "-A")
         # Python run with the arguments `pub get` exits non-zero: there is no script named `pub`.
-        with contextlib.redirect_stdout(out):
-            code = ve.main(["--flutter", sys.executable, "client"])
+        code, out = self.main("--flutter", sys.executable, "client")
         self.assertEqual(code, 1)
-        self.assertIn("pub get", out.getvalue())
+        self.assertIn("pub get", out)
 
 
 @unittest.skipUnless(REAL_RUNNER.is_dir(), "needs the jZen checkout's own runner")
 class RealRunner(Fixture):
-    """zen_demo's macOS runner, copied, as an application that adds zen_save_file would have it."""
+    """zen_demo's macOS entitlements, copied, as an application that adds zen_save_file has them."""
 
     def copy(self) -> Path:
         pkg = self.package("client/app", "app")
         self.graph(pkg, ["app"], {"app": ["zen_save_file"], "zen_save_file": []})
-        for rel in ("Runner.xcodeproj/project.pbxproj", "Runner/DebugProfile.entitlements",
-                    "Runner/Profile.entitlements", "Runner/Release.entitlements"):
+        for rel in ("Runner/DebugProfile.entitlements", "Runner/Profile.entitlements",
+                    "Runner/Release.entitlements"):
             (pkg / "macos" / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REAL_RUNNER / rel, pkg / "macos" / rel)
         return pkg
-
-    def test_the_project_names_its_three_files_for_the_application_target(self) -> None:
-        pkg = self.copy()
-        configs = ve.signing_settings((pkg / "macos/Runner.xcodeproj/project.pbxproj").read_text())
-        self.assertEqual(
-            sorted((name, values) for _target, name, values in configs),
-            [("Debug", ["Runner/DebugProfile.entitlements"]),
-             ("Profile", ["Runner/Profile.entitlements"]),
-             ("Release", ["Runner/Release.entitlements"])],
-        )
 
     def test_it_fails_as_shipped_and_passes_once_each_file_has_the_key(self) -> None:
         pkg = self.copy()

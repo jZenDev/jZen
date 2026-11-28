@@ -5,8 +5,9 @@ WHAT this enforces and WHY is `client/zen_save_file/README.md` "macOS setup" and
 `verify:save-file-entitlements` summary (`task verify:save-file-entitlements --summary`), which is
 the operator-facing contract and stays there. This docstring covers only HOW.
 
-**What is a runner.** A Dart package under a given root that holds `macos/Runner` or
-`macos/Runner.xcodeproj`. A plugin's `macos/` folder has neither.
+**What is scanned.** The Dart packages git tracks under a given root (`git ls-files`, as `test:client`
+finds its suites), so a scratch or ignored copy of an app is not judged. A runner is one that holds
+`macos/Runner` or `macos/Runner.xcodeproj`; a plugin's `macos/` folder has neither.
 
 **Who uses the package.** Each runner is resolved with `flutter pub get`, then the
 `.dart_tool/package_graph.json` pub writes is walked from the runner along `dependencies` — the edges
@@ -15,19 +16,19 @@ YAML. `devDependencies` are left out: they are not in the shipped app. A pub wor
 is the workspace's, found above it; anything left in the member's own `.dart_tool` is ignored.
 Resolving first is what keeps a graph written before a dependency was added from answering.
 
-**Which files must grant it.** Every `*.entitlements` under `macos/Runner`, plus every file a build
-configuration of an *application* target names in `CODE_SIGN_ENTITLEMENTS` (its own, or the project's
-when it sets none), plus any an `.xcconfig` under `macos/Runner` or `macos/Flutter` names. An app
-extension signs with its own file and never runs the plugin, so its target is not read. The project
-file is matched in the layout Xcode writes, one object per two-tab block.
+**Which files must grant it.** Every `*.entitlements` under `macos/Runner`, where `flutter create` puts
+them. The Xcode project and `.xcconfig` files are deliberately not read: which file each build
+configuration is signed with follows Xcode's precedence, includes, conditions and variables, and a
+partial reading of those gives wrong verdicts. So a file kept outside `macos/Runner`, or a
+configuration signed with none, is not seen, and the success line says so.
 
-**No exemptions.** The plugin reads the entitlement from the running app and refuses to save without
-it, sandboxed or not, so a runner that reaches the package has no configuration in which the key is
-safely absent.
+**No exemptions.** `file_picker` asks the running app for the entitlement before it saves, sandboxed
+or not. An app can turn that check off (`FilePicker.skipEntitlementsChecks()`, meant for apps that are
+not sandboxed); `zen_save_file` never calls it, and the key does no harm in such an app.
 
 **Nothing passes vacuously.** A root that does not exist or holds no package, a resolution that fails,
-a graph or entitlements file that cannot be read, a project with no application target and a setting
-holding a variable this script cannot expand are each a non-zero exit with the reason.
+git failing to list it, a graph or entitlements file that cannot be read and a runner that uses the
+package with no entitlements file under `macos/Runner` are each a non-zero exit with the reason.
 
 Written to the 3.9 floor, stdlib only.
 """
@@ -53,24 +54,8 @@ PACKAGE = "zen_save_file"
 ENTITLEMENT = "com.apple.security.files.user-selected.read-write"
 READ_ONLY = "com.apple.security.files.user-selected.read-only"
 
-# Directories never descended into: hidden ones (`.dart_tool`, `.symlinks`, `.git`) are skipped by
-# rule; these hold build output, other people's sources and Flutter's generated plugin links.
-SKIP_DIRS = frozenset({"build", "node_modules", "ephemeral", "Pods"})
-
 NAME = re.compile(r"^name:[ \t]*[\"']?([A-Za-z_]\w*)", re.MULTILINE)
 WORKSPACE_MEMBER = re.compile(r"^resolution:[ \t]*[\"']?workspace\b", re.MULTILINE)
-
-# One object of a project.pbxproj: `\t\tID /* comment */ = {` ... `\t\t};`.
-PBX_OBJECT = re.compile(r"^\t\t(\w+)(?: /\*.*?\*/)? = \{\n(.*?)^\t\t\};", re.MULTILINE | re.DOTALL)
-# `CODE_SIGN_ENTITLEMENTS = x;`, also in its conditional spelling `"..[sdk=macosx*]" = x;`.
-PBX_SETTING = re.compile(
-    r"^\s*\"?CODE_SIGN_ENTITLEMENTS(?:\[[^\]]*\])*\"?\s*=\s*(\"(?:[^\"\\]|\\.)*\"|[^;\n]*);",
-    re.MULTILINE,
-)
-XCCONFIG_SETTING = re.compile(
-    r"^[ \t]*CODE_SIGN_ENTITLEMENTS(?:\[[^\]]*\])*[ \t]*=[ \t]*(.*?)[ \t]*(?://.*)?$", re.MULTILINE
-)
-SOURCE_ROOT = re.compile(r"\$[({](?:SRCROOT|SOURCE_ROOT|PROJECT_DIR)[)}]")
 
 
 class ScanProblem(Exception):
@@ -111,13 +96,17 @@ def _read(path: Path) -> str:
 
 
 def find_packages(root: Path) -> "list[Path]":
-    """Every directory at or under `root` that holds a `pubspec.yaml`."""
-    found: "list[Path]" = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        if "pubspec.yaml" in filenames:
-            found.append(Path(dirpath))
-    return found
+    """The directory of every `pubspec.yaml` git tracks at or under `root`."""
+    command = ["git", "-C", str(root), "ls-files", "-z", "--",
+               ":(glob)pubspec.yaml", ":(glob)**/pubspec.yaml"]
+    try:
+        done = subprocess.run(command, capture_output=True)
+    except OSError as e:
+        raise ScanProblem(f"{_relative(root)}: `git ls-files` could not run ({e})") from e
+    if done.returncode != 0:
+        said = done.stderr.decode("utf-8", "replace").strip()
+        raise ScanProblem(f"{_relative(root)}: `git ls-files` exited {done.returncode}: {said}")
+    return [root / Path(os.fsdecode(name)).parent for name in done.stdout.split(b"\0") if name]
 
 
 def is_runner(package: Path) -> bool:
@@ -182,109 +171,7 @@ def chain_to(graph: "dict[str, list[str]]", start: str, wanted: str) -> "tuple[s
     return None
 
 
-# --- signing settings ------------------------------------------------------------------------
-
-
-def _unquote(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] == '"':
-        value = value[1:-1]
-    return value.strip()
-
-
-def signing_settings(pbxproj: str) -> "list[tuple[str, str, list[str]]]":
-    """(target, configuration, entitlements values) for each configuration of an application target.
-
-    A configuration that sets none takes the project configuration of the same name; an empty list
-    means neither sets one.
-    """
-    objects = dict(PBX_OBJECT.findall(pbxproj))
-
-    def field(body: str, key: str) -> "str | None":
-        m = re.search(rf"^\t\t\t{key} = (.*?);$", body, re.MULTILINE)
-        return _unquote(re.sub(r"\s*/\*.*?\*/", "", m.group(1))) if m else None
-
-    def configurations(owner: str) -> "dict[str, list[str]]":
-        listed = objects.get(field(owner, "buildConfigurationList") or "", "")
-        block = re.search(r"buildConfigurations = \((.*?)\);", listed, re.DOTALL)
-        ids = re.findall(r"^\s*(\w+)", block.group(1), re.MULTILINE) if block else []
-        found: "dict[str, list[str]]" = {}
-        for ident in ids:
-            body = objects.get(ident)
-            if body is None:
-                raise ScanProblem(f"build configuration {ident} is listed but not defined")
-            # An empty value is kept: it overrides the project's setting with "no file".
-            found[field(body, "name") or ident] = [_unquote(v) for v in PBX_SETTING.findall(body)]
-        return found
-
-    project: "dict[str, list[str]]" = {}
-    targets: "list[str]" = []
-    for body in objects.values():
-        kind = field(body, "isa")
-        if kind == "PBXProject":
-            project = configurations(body)
-        elif kind == "PBXNativeTarget" and field(body, "productType") == "com.apple.product-type.application":
-            targets.append(body)
-
-    settings: "list[tuple[str, str, list[str]]]" = []
-    for body in targets:
-        name = field(body, "name") or "?"
-        own = configurations(body)
-        if not own:
-            raise ScanProblem(f"application target {name} has no build configuration this gate can read")
-        for config, values in own.items():
-            named = values or project.get(config, [])
-            settings.append((name, config, [v for v in named if v]))
-    if not settings:
-        raise ScanProblem("no application target found, so which entitlements the app is signed with is unknown")
-    return settings
-
-
-def _expand(value: str, macos: Path) -> Path:
-    expanded = SOURCE_ROOT.sub(lambda _m: macos.as_posix(), value)
-    if "$" in expanded:
-        raise ScanProblem(
-            f"{_relative(macos)}: CODE_SIGN_ENTITLEMENTS is '{value}', which holds a variable this gate "
-            "cannot expand, so that file was not read"
-        )
-    return Path(os.path.normpath(macos / expanded))
-
-
-def entitlement_files(macos: Path) -> "tuple[list[Path], list[str], list[str]]":
-    """(files that must grant it, configurations signed with none, errors) for one runner."""
-    errors: "list[str]" = []
-    unsigned: "list[str]" = []
-    files = set((macos / "Runner").rglob("*.entitlements"))
-
-    values: "list[str]" = []
-    for folder in ("Runner", "Flutter"):
-        for config in sorted((macos / folder).rglob("*.xcconfig")):
-            if "ephemeral" in config.parts:
-                continue
-            try:
-                values.extend(v for v in map(_unquote, XCCONFIG_SETTING.findall(_read(config))) if v)
-            except ScanProblem as e:
-                errors.append(str(e))
-    from_xcconfig = bool(values)
-
-    pbxproj = macos / "Runner.xcodeproj" / "project.pbxproj"
-    try:
-        for target, config, named in signing_settings(_read(pbxproj)):
-            values.extend(named)
-            if not named and not from_xcconfig:
-                unsigned.append(f"configuration {config} of target {target}")
-    except ScanProblem as e:
-        message = str(e)
-        errors.append(message if "project.pbxproj" in message else f"{_relative(pbxproj)}: {message}")
-
-    for value in values:
-        try:
-            files.add(_expand(value, macos))
-        except ScanProblem as e:
-            errors.append(str(e))
-    if not files and not errors:
-        errors.append(f"{_relative(macos)}: no entitlements file found, so the gate has checked nothing here")
-    return sorted(files), unsigned, sorted(set(errors))
+# --- entitlements ----------------------------------------------------------------------------
 
 
 def refusal(path: Path) -> "str | None":
@@ -315,9 +202,13 @@ def scan(paths: "list[str]", resolve: "Callable[[Path], str | None]") -> Result:
         if not root.is_dir():
             result.errors.append(f"{raw}: not a directory, so nothing under it could be scanned")
             continue
-        packages = find_packages(root)
+        try:
+            packages = find_packages(root)
+        except ScanProblem as e:
+            result.errors.append(str(e))
+            continue
         if not packages:
-            result.errors.append(f"{raw}: no Dart package (a pubspec.yaml) found under it")
+            result.errors.append(f"{raw}: no Dart package (a pubspec.yaml git tracks) found under it")
         result.packages += len(packages)
         for package in packages:
             if is_runner(package):
@@ -340,10 +231,13 @@ def _check(package: Path, resolve: "Callable[[Path], str | None]", result: Resul
         if chain is None:
             return
         result.users += 1
-        files, unsigned, errors = entitlement_files(package.resolve() / "macos")
-        result.errors.extend(errors)
-        project = _relative(package / "macos/Runner.xcodeproj/project.pbxproj")
-        result.hits.extend(Hit(project, f"{u} names no entitlements file", chain) for u in unsigned)
+        folder = package / "macos" / "Runner"
+        files = sorted(folder.rglob("*.entitlements"))
+        if not files:
+            raise ScanProblem(
+                f"{_relative(package)}: uses {PACKAGE}, and there is no *.entitlements file under "
+                "macos/Runner to grant it"
+            )
         for path in files:
             try:
                 why = refusal(path)
@@ -383,7 +277,10 @@ def main(argv: "list[str] | None" = None) -> int:
     if not failed:
         found = f"{result.runners} macOS runner(s) in {result.packages} packages"
         if result.users:
-            lib.ok(f"{found}; {result.users} use {PACKAGE}, each entitlements file grants read-write")
+            lib.ok(
+                f"{found}; {result.users} use {PACKAGE}, and each *.entitlements file under macos/Runner "
+                "grants read-write (the Xcode project is not read)"
+            )
         else:
             lib.ok(f"{found}; none depends on {PACKAGE}")
         return 0

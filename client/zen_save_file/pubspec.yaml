@@ -29,6 +29,8 @@ dev_dependencies:
   # test/zen_save_file_web_test.dart registers the real web plugin in a browser and reads what it
   # hands to the browser. Test only: the library names no platform plugin but `file_picker`.
   file_picker_web: ^4.2.1
+  # test/zen_plugin_save_file_port_test.dart stands in for the plugin's platform on the host.
+  file_picker_platform_interface: ^4.2.0
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter

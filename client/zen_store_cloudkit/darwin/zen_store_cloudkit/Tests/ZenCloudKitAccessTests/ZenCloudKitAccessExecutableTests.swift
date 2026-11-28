@@ -205,6 +205,15 @@ final class ZenCloudKitAccessSimulatorTests: XCTestCase {
     XCTAssertNil(refusal(signature, simulator: true))
   }
 
+  func testASegmentTooShortToNameIsNotRefused() {
+    // A header and one segment command that ends before its name: whether it is `__TEXT`, and so
+    // whether the entitlements are in it, cannot be told.
+    var executable = le(0xfeed_facf) + le(0x0100_000c) + le(0) + le(2)
+    executable += le(1) + le(16) + le(0) + le(0)
+    executable += le(0x19) + le(16) + Data(count: 8)
+    XCTAssertNil(refusal(executable, simulator: true))
+  }
+
   func testOnlyTheBinaryFormIsNotRefused() {
     XCTAssertNil(refusal(machO(sections: [("__ents_der", Data([0x70, 0]))]), simulator: true))
     XCTAssertNil(refusal(machO(signature: [signatureDER]), simulator: true))

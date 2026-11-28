@@ -69,8 +69,8 @@ reference Local app, which trapped before and runs after with the cause on scree
 the check when built with the entitlements; on macOS, that an unentitled binary traps and that the
 check refuses one; on this Mac, the parser's reading of the installed
 App Store apps' signatures matching `codesign`'s. **Not verified:** a real iOS device, a TestFlight
-or App Store iOS build, a build with a provisioned CloudKit entitlement on any platform, and real
-CloudKit.
+or App Store iOS build, the reference app on macOS (built, not run), a build with a provisioned
+CloudKit entitlement on any platform, and real CloudKit.
 
 ---
 

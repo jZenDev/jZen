@@ -96,7 +96,11 @@ struct ZenExecutableEntitlements {
   }
 
   private mutating func readSections(_ segment: Data, in slice: Data) {
-    guard segment.name(8) == "__TEXT" else { return }
+    guard let name = segment.name(8) else {
+      unread = true
+      return
+    }
+    guard name == "__TEXT" else { return }
     guard let count = segment.littleEndian(64) else {
       unread = true
       return

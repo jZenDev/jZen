@@ -70,7 +70,9 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   /// container when null), in the record zone [zone]. A change the store could not write is tried
   /// again every [retryEvery] (null: only at [syncNow] and at a local write, as a test wants).
   ///
-  /// Fails with a [ZenNotFoundError] on a platform that is not iOS or macOS. A missing iCloud
+  /// Fails with a [ZenNotFoundError] on a platform that is not iOS or macOS, and with a
+  /// [ZenUnknownError] naming the cause when the app is not signed for the container: no CloudKit
+  /// in its iCloud services entitlement, or the container not listed (ADR-090). A missing iCloud
   /// account is not a failure here: sync starts, and [status] says why it is waiting.
   static Future<ZenResult<ZenCloudKitSync>> start(
     ZenStore store, {

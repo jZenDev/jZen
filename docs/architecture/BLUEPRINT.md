@@ -381,7 +381,9 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   merged by the store and sent again. The engine's state, with CloudKit's change token, is saved
   only after everything delivered before it: a change the store cannot write waits, and one it
   cannot write or read before the app stops is left for CloudKit to deliver again from the old
-  state, which has not been run against real CloudKit (ADR-088). Also iOS Data Protection `complete` on the
+  state, which has not been run against real CloudKit (ADR-088). Before it creates any CloudKit object
+  it reads the app's own entitlements and fails to start, rather than trap, in an app not signed for
+  the container (ADR-090). Also iOS Data Protection `complete` on the
   store's directory (`ZenDataProtection`).
   Swift, SwiftPM only.
 - **`zen_store_shared_folder`** — the sync on Android, Windows and Linux (ADR-076). A folder the

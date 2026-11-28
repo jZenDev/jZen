@@ -15,6 +15,65 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-090 — CloudKit is created only after the app's own signature says it may be
+
+**Date:** 2026-11-28. **Status:** proposed, until the user accepts it. **Refines:** ADR-065, ADR-079.
+
+### Decision
+
+- **`ZenCloudKitAccess` is asked before any CloudKit object exists.** `CKContainer` ends the process
+  of an app that is not signed for it, and nothing can catch that (#285). When the check refuses,
+  `ZenCloudKitSync.start`, and so `ZenSync.start`, fails with the cause and the app runs on with its
+  local store.
+- **Refused:** no `com.apple.developer.icloud-services`, or one that is not a list naming `CloudKit`
+  or `CloudKit-Anonymous`; a container id that is in neither
+  `com.apple.developer.icloud-container-identifiers` nor its `development` form; no container listed
+  at all; and, for the default container, no application identifier with its ten-character prefix.
+- **Only public calls.** macOS: `SecTaskCopyValueForEntitlement` on the running task. iOS, whose
+  SDK has no `SecTask`: the app reads its own executable and parses it, the code signature's XML
+  entitlements on a device, and on the simulator the `__TEXT,__entitlements` section as well.
+  `embedded.mobileprovision` is not read: an App Store build has none, and it says what the app may
+  claim, not what it was signed with.
+- **A refusal needs evidence.** The check passes whatever it cannot read: a system call that fails,
+  an executable that does not parse to the end, entitlements in the binary (DER) form only, a device
+  build in which none are found, a container list of an unknown shape.
+
+### What this supersedes, and why
+
+- **"Building, running on a simulator or a Mac, two-device sync through `ZenFolderCloud`, and every
+  suite need no Apple account."** (ADR-065, Consequence) → **refined.** *Why:* it held for a build
+  that chose `ZEN_SYNC=folder`. One that kept the default transport, CloudKit (ADR-079's table),
+  was killed at start. Until the paid Apple Developer Program is in hand, that is every iOS and
+  macOS build that omits the define. Such a build now runs, and `start` fails with a
+  `ZenUnknownError` carrying the cause; an application can show a sync problem and go on, which it
+  cannot do after a trap.
+- **The two errors are not weighed equally.** Refusing an entitled app would take sync from every
+  TestFlight and App Store user of it with no way round; passing an unentitled one leaves the crash
+  there was before. Hence fail open.
+
+### Consequence
+
+The executable's format becomes something the plugin depends on. If Apple stops writing the XML
+form on a device, or moves it, the check passes everything there and this protection is silently
+gone; it does not start refusing. The simulator is the exception: a build whose entitlements moved
+to a third place would be read as having none and refused, which reaches development builds only.
+A container that is not listed does not trap when it is created (seen on the simulator). It is
+refused because Apple requires it to be listed; what CloudKit does with one later was not seen here,
+for want of an account. An application whose container CloudKit would grant without listing it would
+be refused, and none is known outside Apple's own apps, which use private entitlements.
+
+Verified: the XCTest suite of `ZenCloudKitAccess` under `swift test` (hand-built Mach-O files,
+every truncation of them, and executables signed by `codesign` and linked by `clang`); on the iOS
+27.0 Simulator, probe apps showing which entitlements make `CKContainer` trap or raise, and the
+reference Local app, which trapped before and runs after with the cause on screen, and which passes
+the check when built with the entitlements; on macOS, that an unentitled binary traps and that the
+check refuses one; on this Mac, the parser's reading of the installed
+App Store apps' signatures matching `codesign`'s. **Not verified:** a real iOS device, a TestFlight
+or App Store iOS build, a build with a provisioned CloudKit entitlement on any platform, and real
+CloudKit.
+
+---
+
 ## ADR-088 — The CloudKit engine's state is saved only after everything it delivered
 
 **Date:** 2026-11-28. **Status:** proposed, until the user accepts it. **Refines:** ADR-065.

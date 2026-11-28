@@ -90,6 +90,13 @@ Developer portal and enabled for the app id:
 <array><string>CloudKit</string></array>
 ```
 
+An app without them still runs. `CKContainer` would end its process, so the plugin first reads
+what the app is signed with, and `ZenSync.start` answers a `ZenFailure` naming what is missing: the
+CloudKit service, the container (listed under `icloud-container-identifiers`), or, with no container
+id passed, an application identifier (ADR-090). The check uses only public calls and refuses only
+on what it has read: if it cannot read the signature, it lets sync start, as before. It has not
+been run on a real device or in an App Store build.
+
 Adding the CloudKit capability in Xcode also adds Push Notifications, which `CKSyncEngine` uses to
 learn of other devices' changes. Both need a **paid Apple Developer Program membership**; until
 then, develop two-device sync through `ZenFolderCloud` in `zen_store`.
@@ -103,8 +110,8 @@ cd client/zen_store_cloudkit && flutter test
 The suite drives the Dart half against every message the Swift half sends — fetched, saved,
 refused, status, a reset of the cloud copy, a record from a newer version — with a real `ZenStore`
 underneath — one whose directory it makes unwritable, for the failures — and pins
-`protectDirectory`. The Swift targets with no Flutter dependency, `ZenRecordNames` and
-`ZenDeliveryLedger`, have XCTest suites; `swift test` runs them from a scratch package holding only
-those targets, since the package's manifest refers to a `FlutterFramework` that a Flutter build
-generates. Syncing through real CloudKit needs a signed build on two devices and is not covered by
-any suite here.
+`protectDirectory`. The Swift targets with no Flutter dependency, `ZenRecordNames`,
+`ZenDeliveryLedger` and `ZenCloudKitAccess`, have XCTest suites; `swift test` runs them from a
+scratch package holding only those targets, since the package's manifest refers to a
+`FlutterFramework` that a Flutter build generates. Syncing through real CloudKit needs a signed
+build on two devices and is not covered by any suite here.

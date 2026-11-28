@@ -8,6 +8,9 @@
 
 ## Unreleased
 
+- An app that is not signed for CloudKit (no iCloud services entitlement, no `CloudKit` in it, the
+  container not listed) no longer crashes at start: `ZenCloudKitSync.start` fails naming the cause
+  (ADR-090, #285).
 - A change the store cannot write now waits and is retried, and CloudKit's change token is saved
   only after it. A record this version of the app cannot read holds the token back too. The status
   that says so is no longer replaced by `upToDate`. `ZenCloudKitSync.start` takes `retryEvery`

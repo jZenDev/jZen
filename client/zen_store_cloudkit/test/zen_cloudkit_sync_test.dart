@@ -122,6 +122,31 @@ void main() {
     await sync.stop();
   });
 
+  test('an app that is not signed for the container gets a failure naming why', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      throw PlatformException(code: 'not_entitled', message: 'no CloudKit entitlement');
+    });
+    final local = await store('a');
+    await items(local).put('1', Api(name: 'x'));
+
+    final result = await ZenCloudKitSync.start(local, containerId: 'iCloud.app');
+
+    expect(
+      result,
+      isA<ZenFailure<ZenCloudKitSync>>().having(
+        (f) => f.error.message,
+        'message',
+        'CloudKit sync could not start: no CloudKit entitlement',
+      ),
+    );
+    // Nothing more is asked of a sync that is not there, and the store works on without it.
+    await items(local).put('2', Api(name: 'y'));
+    await turns();
+    expect(sent.map((call) => call.method), ['start']);
+    expect(local.unsent, {'items:1', 'items:2'});
+  });
+
   test('a local write is handed to the engine at once', () async {
     final local = await store('a');
     final sync = (await ZenCloudKitSync.start(local)).dataOrNull!;

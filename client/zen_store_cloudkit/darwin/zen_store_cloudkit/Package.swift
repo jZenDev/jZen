@@ -22,9 +22,13 @@ let package = Package(
         // When the engine's state may be saved, with no Flutter dependency either (ADR-088).
         .target(name: "ZenDeliveryLedger"),
         .testTarget(name: "ZenDeliveryLedgerTests", dependencies: ["ZenDeliveryLedger"]),
+        // Whether the app is signed for CloudKit at all, again with no Flutter dependency (ADR-090).
+        .target(name: "ZenCloudKitAccess"),
+        .testTarget(name: "ZenCloudKitAccessTests", dependencies: ["ZenCloudKitAccess"]),
         .target(
             name: "zen_store_cloudkit",
             dependencies: [
+                "ZenCloudKitAccess",
                 "ZenDeliveryLedger",
                 "ZenRecordNames",
                 .product(name: "FlutterFramework", package: "FlutterFramework")

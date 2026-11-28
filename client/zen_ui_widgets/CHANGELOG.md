@@ -8,6 +8,8 @@ All notable changes to this package will be documented in this file.
   data may hold one. An empty list is still refused.
 - `ZenRadioGroup` puts its name on the semantics node that has the radio group role; that node was
   unnamed and the name sat on its parent.
+- `ZenRadioGroup` gains `showLabel` (default `true`; existing callers are unchanged). With `false`
+  the label is not drawn and still names the group, for a screen that draws those words itself.
 - `ZenTextField` gains `autofocus` (default `false`; existing callers are unchanged).
 - `ZenCheckboxRow` (with a mixed state), `ZenRadioGroup` / `ZenRadioOption`, `ZenFilterChip`,
   `ZenSlider`, `ZenRangeSlider` (two named thumbs, `start <= end` enforced), `ZenSearchField` (with

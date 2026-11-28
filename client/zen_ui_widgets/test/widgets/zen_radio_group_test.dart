@@ -25,8 +25,9 @@ typedef Build =
       String label,
       List<ZenRadioOption<Plan>> options,
       Plan? value,
-      ValueChanged<Plan>? onChanged,
-    );
+      ValueChanged<Plan>? onChanged, {
+      bool showLabel,
+    });
 
 const List<ZenRadioOption<Plan>> single = <ZenRadioOption<Plan>>[
   ZenRadioOption<Plan>(value: Plan.monthly, label: 'Monthly'),
@@ -42,9 +43,24 @@ Widget radioGroup(
   Plan? value,
   ValueChanged<Plan>? onChanged,
   List<ZenRadioOption<Plan>> choices = options,
+  bool showLabel = true,
 }) => Builder(
-  builder: (BuildContext context) => build(context, 'Billing', choices, value, onChanged),
+  builder: (BuildContext context) =>
+      build(context, 'Billing', choices, value, onChanged, showLabel: showLabel),
 );
+
+/// Every semantics node whose label says [text].
+List<SemanticsNode> nodesSaying(WidgetTester tester, String text) {
+  final List<SemanticsNode> found = <SemanticsNode>[];
+  bool visit(SemanticsNode node) {
+    if (node.label.contains(text)) found.add(node);
+    node.visitChildren(visit);
+    return true;
+  }
+
+  visit(rootSemantics(tester));
+  return found;
+}
 
 /// The radio nodes the user can land on: every merged node that offers a tap and is a member of
 /// a mutually exclusive group.
@@ -61,6 +77,21 @@ void main() {
     );
     expect(find.byType(RadioListTile<Plan>), zenIsApplePlatform ? findsNothing : findsNWidgets(4));
     expect(find.text('Billing'), findsOneWidget);
+  });
+
+  testWidgets('the public widget can leave its label undrawn', (tester) async {
+    await pumpApp(
+      tester,
+      ZenRadioGroup<Plan>(
+        label: 'Billing',
+        showLabel: false,
+        options: options,
+        value: null,
+        onChanged: (_) {},
+      ),
+    );
+    expect(find.text('Billing'), findsNothing);
+    expect(find.text('Monthly'), findsOneWidget);
   });
 
   for (final MapEntry<String, List<ZenRadioOption<Plan>>> rejected
@@ -141,16 +172,7 @@ void main() {
         ];
         expect(labels.where((String l) => l.contains('Billing')), isEmpty);
         // Named exactly once across the whole tree, on the node that is the radio group.
-        final List<SemanticsNode> named = <SemanticsNode>[];
-        void visit(SemanticsNode n) {
-          if (n.label.contains('Billing')) named.add(n);
-          n.visitChildren((SemanticsNode c) {
-            visit(c);
-            return true;
-          });
-        }
-
-        visit(rootSemantics(tester));
+        final List<SemanticsNode> named = nodesSaying(tester, 'Billing');
         expect(named, hasLength(1));
         expect(named.single.label, 'Billing');
         expect(named.single.role, SemanticsRole.radioGroup);
@@ -359,6 +381,52 @@ void main() {
           expect(e.size!.height, greaterThanOrEqualTo(48));
         }
       });
+
+      testWidgets('a hidden label is not drawn and still names the radio group, once', (
+        tester,
+      ) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await pumpApp(
+          tester,
+          radioGroup(entry.value, value: Plan.yearly, onChanged: (_) {}, showLabel: false),
+        );
+
+        expect(find.text('Billing'), findsNothing);
+        final List<SemanticsNode> named = nodesSaying(tester, 'Billing');
+        expect(named, hasLength(1));
+        expect(named.single.label, 'Billing');
+        expect(named.single.role, SemanticsRole.radioGroup);
+        expect(radios(tester), hasLength(3));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        handle.dispose();
+      });
+
+      testWidgets('with a hidden label Tab, arrows and the focus ring work as before', (
+        tester,
+      ) async {
+        Plan? chosen = Plan.yearly;
+        await pumpApp(
+          tester,
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter set) => radioGroup(
+              entry.value,
+              value: chosen,
+              onChanged: (Plan p) => set(() => chosen = p),
+              showLabel: false,
+            ),
+          ),
+        );
+        Finder ring(String label) =>
+            find.ancestor(of: find.text(label), matching: find.byType(FocusRing));
+
+        await press(tester, LogicalKeyboardKey.tab);
+        expect(isRinged(tester, ring('Yearly').first), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(chosen, Plan.lifetime);
+        expect(isRinged(tester, ring('Lifetime').first), isTrue);
+      }, semanticsEnabled: false);
 
       if (entry.key == 'cupertino') {
         testWidgets('does not paint a Material splash or highlight', (tester) async {

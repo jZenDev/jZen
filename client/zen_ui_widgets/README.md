@@ -203,6 +203,30 @@ ZenRadioGroup<Plan>(
   onChanged: (value) => setState(() => plan = value));
 ```
 
+`showLabel: false` leaves the label undrawn; the group is still named by it. Use it only when the
+screen already draws the same words next to the group, where the group cannot put them — such as a
+prompt's title that must stay while a long list scrolls under it. Wrap that text in
+`ExcludeSemantics`, or a screen reader meets the words twice. An excluded title is not a heading
+and cannot be read by touching it; its words reach a screen reader as the group's name.
+
+```dart
+Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    ExcludeSemantics(
+      child: Text(messages.billing, style: Theme.of(context).textTheme.titleMedium)),
+    Flexible(
+      child: SingleChildScrollView(
+        child: ZenRadioGroup<Plan>(
+          label: messages.billing, // the same words: the group's accessible name
+          showLabel: false,
+          options: planOptions,
+          value: plan,
+          onChanged: (value) => setState(() => plan = value)))),
+  ]);
+```
+
 ### ZenFilterChip
 
 A compact labelled choice that is on or off **independently of its neighbours** — a filter or a

@@ -120,6 +120,10 @@ jobs:
         run: task verify:contracts
       - name: Docs drift gate
         run: task verify:docs
+      # A macOS runner without the entitlement builds and passes every suite; only the save throws.
+      # Needs Flutter to resolve each runner, and no Mac: it reads the project's files.
+      - name: zen_save_file macOS entitlement
+        run: task verify:save-file-entitlements
       # Includes the browser suites, which use the Chrome that this runner image ships.
       - run: task test:client
       - run: task test:admin

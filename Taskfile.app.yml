@@ -785,6 +785,41 @@ tasks:
         cd "{{.ROOT_DIR}}"
         python3 "{{.JZEN_DIR}}/scripts/verify-design-imports.py" {{.DART_ROOTS}}
 
+  verify:save-file-entitlements:
+    desc: Fail if a macOS runner that uses zen_save_file lacks the read-write files entitlement
+    silent: true
+    summary: |
+      Enforces the macOS setup in client/zen_save_file/README.md: every entitlements file of a
+      runner that reaches `zen_save_file` grants
+      `com.apple.security.files.user-selected.read-write`. Read-only is not enough.
+
+      WHY A GATE. Without it the build succeeds, every suite passes (they stand in for the plugin),
+      and `zenSaveFile` throws before any panel opens, when a person presses the button.
+
+      Every Dart package under DART_ROOTS (default: CLIENT_DIR) with a `macos/Runner` is resolved
+      with `flutter pub get`, so it needs Flutter and a first run may need the network. Pub's own
+      package graph says whether the runner depends on zen_save_file, directly or through other
+      packages; `dev_dependencies` do not count. For each that does, every `*.entitlements` under
+      `macos/Runner` is read, plus every file the application target is signed with according to
+      the Xcode project or an .xcconfig; a build configuration that names none fails too. A runner
+      that does not use the package is left alone, and this runs on any host: nothing is built.
+
+      It also exits non-zero when it could not look — a root that does not exist or holds no
+      package, a resolution that fails, a file it cannot read — because "we did not look" never
+      shares an exit code with "clean". NO EXEMPTIONS: the plugin checks the running app,
+      sandboxed or not, so there is no runner that uses the package and can do without the key.
+      It reads the project's files, not a built app, so a signing step that rewrites entitlements
+      afterwards is not seen.
+
+      Part of `test:client`, so an application that already runs that gate inherits this one with
+      no change of its own. Implementation: `scripts/verify-save-file-entitlements.py`, covered by
+      `task test:scripts` in the jZen checkout.
+    cmds:
+      - |
+        set -eu
+        cd "{{.ROOT_DIR}}"
+        python3 "{{.JZEN_DIR}}/scripts/verify-save-file-entitlements.py" {{.DART_ROOTS}}
+
   test:client:
     desc: Run every Dart/Flutter suite in the application's packages
     silent: true
@@ -805,6 +840,9 @@ tasks:
       # Also cheap and structural: the analyzer reports an in-SDK Material import as an info, which
       # fails nothing. See verify:design-imports.
       - task: verify:design-imports
+      # A missing macOS entitlement fails no build and no suite either: the save throws in the
+      # running app. See verify:save-file-entitlements.
+      - task: verify:save-file-entitlements
       - task: generate:l10n
       - |
         set -e

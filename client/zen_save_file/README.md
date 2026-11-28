@@ -26,6 +26,29 @@ and macOS it is a Swift package (`file_picker_darwin` ships a `Package.swift`), 
 byte string is saved under its name and reads back, a cancel writes nothing, a refused write throws)
 with a fake platform.
 
+## macOS setup
+
+A macOS app that calls `zenSaveFile` needs the read-write files entitlement in **every**
+entitlements file of its runner. In an app made by `flutter create` those are
+`macos/Runner/DebugProfile.entitlements` and `macos/Runner/Release.entitlements`; include any
+others you added. Put this inside the `<dict>` of each, next to what is there:
+
+```xml
+<key>com.apple.security.files.user-selected.read-write</key>
+<true/>
+```
+
+- **Read-only is not enough.** `com.apple.security.files.user-selected.read-only` lets an app open
+  files, not save one. Replace it with the read-write key, which covers opening too.
+- **Sandboxed or not**, the plugin asks for the key before it shows the panel. Without it,
+  `zenSaveFile` throws a `ZenSaveFileError` (`ENTITLEMENT_REQUIRED_WRITE`) and no panel opens.
+- **Nothing else fails.** The app builds and tests that stand in for the plugin pass, in debug and
+  release alike, until a person presses the button. Rebuild the app after editing the files.
+
+An application whose Taskfile includes jZen's `Taskfile.app.yml` has this checked:
+`verify:save-file-entitlements`, a step of `test:client`, fails for any macOS runner that depends on
+this package, directly or through another, without the key in each file.
+
 ## What `true` means on the web
 
 On the web `true` means the file was **handed to the browser, not known to be kept**. The package
@@ -59,8 +82,11 @@ the real web plugin in headless Chrome, compiled to WebAssembly, as part of `tas
 that task needs Chrome (`CHROME_EXECUTABLE` names one that Flutter does not find). It catches the
 click that starts the download, so it checks what is handed to the browser and not a file on disk.
 
-Checked by hand on 2026-11-28 with a throwaway app: the sheet on the iOS simulator as above, and
-debug builds for the iOS simulator and macOS.
+Checked by hand on 2026-11-28 with throwaway apps: the sheet on the iOS simulator as above, debug
+builds for the iOS simulator and macOS, and ad-hoc signed macOS release builds for "macOS setup".
+Without the key, with read-only alone and with the sandbox off, `zenSaveFile` threw
+`ENTITLEMENT_REQUIRED_WRITE`; with the key added as written there, it threw nothing and was still
+waiting for the person when the app was stopped.
 
-**Not verified:** the sheet on a real iOS device, on Android or on macOS, a release runner build,
-and any browser but Chrome.
+**Not verified:** a file written through the macOS save panel (nobody pressed Save), the sheet on a
+real iOS device or on Android, a macOS build signed for distribution, and any browser but Chrome.

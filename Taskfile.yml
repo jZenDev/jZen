@@ -970,6 +970,7 @@ tasks:
       - task: verify:modules
       - task: verify:widget-files
       - task: verify:design-imports
+      - task: verify:save-file-entitlements
       - task: verify:migrations
       - task: verify:ui-docs
       - task: test:scripts
@@ -1136,7 +1137,8 @@ tasks:
     silent: true
     summary: |
       Covers the scripts on the Python side of STANDARDS "Scripting" — `verify:boundaries`,
-      `verify:modules`, `verify:docs`, `verify:widget-files`, `verify:design-imports`, `seed-admin`, `audit-maven`, and `deploy-cleanup` (against stub `gcloud` and `docker`).
+      `verify:modules`, `verify:docs`, `verify:widget-files`, `verify:design-imports`,
+      `verify:save-file-entitlements`, `seed-admin`, `audit-maven`, and `deploy-cleanup` (against stub `gcloud` and `docker`).
 
       `audit-maven`'s tests are about one property above all: that the gate cannot report a clean
       result when it checked nothing. That is not a hypothetical — it is what disqualified both
@@ -3055,6 +3057,18 @@ tasks:
       list. Covered by `task test:scripts`.
     cmds:
       - task: zen:verify:design-imports
+
+  verify:save-file-entitlements:
+    desc: Fail if a macOS runner that uses zen_save_file lacks the read-write files entitlement
+    silent: true
+    summary: |
+      The framework's own run of the gate it ships to applications:
+      `zen:verify:save-file-entitlements` in Taskfile.app.yml, pointed at both pub workspaces
+      (`client` and `apps`). The setup it holds a runner to is client/zen_save_file/README.md
+      "macOS setup"; `task zen:verify:save-file-entitlements --summary` has the operator contract.
+      Covered by `task test:scripts`.
+    cmds:
+      - task: zen:verify:save-file-entitlements
 
   verify:ui-docs:
     desc: Check public UI widgets have guide entries and examples

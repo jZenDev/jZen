@@ -9,3 +9,6 @@
   (see the README, "Temporary copies on iOS").
 - On the web, `zenSaveFile` answers `true` once it has started the download, instead of `false`, the
   answer for a cancel. `true` there means handed to the browser, not known to be kept.
+- The README names the macOS setup: `com.apple.security.files.user-selected.read-write` in every
+  entitlements file of the runner. `zen:test:client` now fails for a macOS runner that depends on
+  this package without it (`verify:save-file-entitlements`).

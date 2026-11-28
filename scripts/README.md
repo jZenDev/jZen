@@ -208,6 +208,27 @@ file at all each exit 1 with the reason.
 **There is no suppression file.** The only thing an exemption could carry is the import ADR-082
 forbids; a dependency that still needs the SDK library is what `MaterialUiCompatibilityBridge` is for.
 
+## 🔏 verify-save-file-entitlements.py — the zen_save_file macOS entitlement gate
+
+Run by `task verify:save-file-entitlements` (also part of `task test`, CI, and a step of the
+application-facing `zen:test:client`, so an application including `Taskfile.app.yml` inherits it).
+For every Dart package under the paths it is given that holds a macOS runner, it runs
+`flutter pub get` and asks pub's package graph whether the runner depends on `zen_save_file`,
+directly or through other packages. If it does, every entitlements file of that runner must grant
+`com.apple.security.files.user-selected.read-write`; what counts as such a file is in the script's
+docstring. The setup is `client/zen_save_file/README.md` "macOS setup".
+
+```
+scripts/verify-save-file-entitlements.py [--flutter CMD | --no-resolve] PATH...
+```
+
+**It fails when it cannot look.** A path that does not exist or holds no package, a resolution that
+fails, a package graph, Xcode project or entitlements file that cannot be read, and a signing setting
+holding a variable the script cannot expand each exit 1 with the reason.
+
+**There is no suppression file.** The plugin checks the running app, sandboxed or not, so a runner
+that uses the package cannot do without the key.
+
 ## 🗄️ verify-migrations.py — the applied-migrations-are-append-only gate
 
 Run by `task verify:migrations` (also part of `task test` and CI). It lists every versioned

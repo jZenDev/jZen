@@ -174,7 +174,8 @@ ZenCheckboxRow(label: messages.selectAll, onChanged: selectAll,
 ### ZenRadioGroup
 
 One choice from a longer list than `ZenSegmentedControl` fits (more than four), without the
-pop-up of `ZenSelect`. Pass the group's `label` (its accessible name), `ZenRadioOption`s and the
+pop-up of `ZenSelect`. Pass the group's `label` (shown above the options, and the group's
+accessible name — do not repeat it in a heading of your own), `ZenRadioOption`s and the
 selected `value`. **A null `value` means nothing is chosen yet**: no option is selected and
 `onChanged` stays silent until the user picks one. The group never reports null — once chosen, an
 answer can be changed but not cleared, so offer a "None" option when that is a real answer. A
@@ -187,8 +188,8 @@ to move). A fixed yes/no question is a `ZenCheckboxRow`, not a one-option group.
 
 Tab enters the group on the selected option (the first when none is selected) and leaves it with
 one more Tab; the arrow keys move the choice, skipping disabled options and wrapping at the ends.
-Each option is announced as one radio button ("Yearly, radio button, selected"), and the group by
-its label. Apple builds draw Cupertino radios.
+Each option is announced as one radio button ("Yearly, radio button, selected"), and the
+semantics node with the radio group role is named by the label. Apple builds draw Cupertino radios.
 
 ```dart
 ZenRadioGroup<Plan>(
@@ -200,6 +201,30 @@ ZenRadioGroup<Plan>(
   ],
   value: plan, // null: nothing chosen yet
   onChanged: (value) => setState(() => plan = value));
+```
+
+`showLabel: false` leaves the label undrawn; the group is still named by it. Use it only when the
+screen already draws the same words next to the group, where the group cannot put them — such as a
+prompt's title that must stay while a long list scrolls under it. Wrap that text in
+`ExcludeSemantics`, or a screen reader meets the words twice. An excluded title is not a heading
+and cannot be read by touching it; its words reach a screen reader as the group's name.
+
+```dart
+Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    ExcludeSemantics(
+      child: Text(messages.billing, style: Theme.of(context).textTheme.titleMedium)),
+    Flexible(
+      child: SingleChildScrollView(
+        child: ZenRadioGroup<Plan>(
+          label: messages.billing, // the same words: the group's accessible name
+          showLabel: false,
+          options: planOptions,
+          value: plan,
+          onChanged: (value) => setState(() => plan = value)))),
+  ]);
 ```
 
 ### ZenFilterChip

@@ -5,7 +5,7 @@ import '../l10n/generated/store_localizations.dart';
 
 /// Asks which of an issue action's candidates to use; pops the chosen id, or nothing on cancel.
 class ZenIssueChoicePrompt extends StatefulWidget {
-  /// The action's label, shown as the question.
+  /// The action's label, shown as the question; it also names the candidates' radio group.
   final String title;
 
   /// The candidates as (id, label).
@@ -29,15 +29,26 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+          // Drawn here, outside the candidates' scroll view, so the question stays while they
+          // scroll. The radio group is named with the same words, so a screen reader must not
+          // meet them here as well.
+          ExcludeSemantics(
+            // A long question at a large text scale would push the buttons off a small screen,
+            // so past a quarter of its height the question scrolls by itself.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 4),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           Flexible(
             child: SingleChildScrollView(
               child: ZenRadioGroup<String>(
                 label: widget.title,
+                showLabel: false,
                 options: [
                   for (final (id, label) in widget.choices) ZenRadioOption(value: id, label: label),
                 ],

@@ -6,7 +6,7 @@ application never names a platform plugin or branches on the platform:
 ```dart
 final saved = await zenSaveFile('export.json', bytes, mimeType: 'application/json');
 if (saved) {
-  // written
+  // written (on the web: handed to the browser's downloads)
 } else {
   // the person cancelled: nothing was written, and that is not an error
 }
@@ -14,9 +14,9 @@ if (saved) {
 
 - iOS and Android: the platform's own save or share-to-Files sheet.
 - macOS, Windows, Linux: the save panel.
-- Web: a download.
-- A write the platform refuses throws a `ZenSaveFileError`, so a failure is never reported as a
-  cancel or as saved.
+- Web: a download. See "What `true` means on the web".
+- A write the platform refuses throws a `ZenSaveFileError`, so a refusal the platform reports is
+  never answered as a cancel or as saved.
 
 The sheet is `file_picker`'s `saveFile`, which writes the bytes itself on every platform. On iOS
 and macOS it is a Swift package (`file_picker_darwin` ships a `Package.swift`), so no runner needs a
@@ -25,6 +25,16 @@ and macOS it is a Swift package (`file_picker_darwin` ships a `Package.swift`), 
 `ZenSaveFilePort` is the seam under the plugin, so the suite checks the capability's rules (a known
 byte string is saved under its name and reads back, a cancel writes nothing, a refused write throws)
 with a fake platform.
+
+## What `true` means on the web
+
+On the web `true` means the file was **handed to the browser, not known to be kept**. The package
+starts a download, and the browser tells the page nothing about what follows: it can block the
+download, fail to write it, or show its own prompt that the person dismisses. So:
+
+- the web never answers `false`;
+- word the message for what is known, such as "handed to your browser's downloads", not "saved";
+- a name with no extension (`export`) is refused on the web with a `ZenSaveFileError`.
 
 ## Temporary copies on iOS
 
@@ -44,9 +54,13 @@ Some copies can still survive, in plain text, and this package has no call that 
 
 ## Verification
 
-The suite runs on the host and stands in for the plugin. Checked by hand on 2026-11-28 with a
-throwaway app: the sheet on the iOS simulator as above, and debug builds for the iOS simulator and
-macOS.
+The host suite stands in for the plugin. `test/zen_save_file_web_test.dart` runs the real port over
+the real web plugin in headless Chrome, compiled to WebAssembly, as part of `task test:client`, so
+that task needs Chrome (`CHROME_EXECUTABLE` names one that Flutter does not find). It catches the
+click that starts the download, so it checks what is handed to the browser and not a file on disk.
 
-**Not verified:** the sheet on a real iOS device, on Android or on macOS, and a release runner
-build.
+Checked by hand on 2026-11-28 with a throwaway app: the sheet on the iOS simulator as above, and
+debug builds for the iOS simulator and macOS.
+
+**Not verified:** the sheet on a real iOS device, on Android or on macOS, a release runner build,
+and any browser but Chrome.

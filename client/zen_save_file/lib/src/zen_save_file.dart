@@ -9,8 +9,13 @@ import 'zen_save_file_port.dart';
 ///
 /// Returns true once the file was written, and false when the person cancelled — which writes
 /// nothing and is not an error. A write the platform refused (no space, a destination that cannot
-/// be written, a name it rejects) throws a [ZenSaveFileError], so a failure is never mistaken for
-/// a cancel and an export is never reported as saved when it was not.
+/// be written, a name it rejects) throws a [ZenSaveFileError], so a refusal the platform reports is
+/// never mistaken for a cancel or for a save.
+///
+/// On the web, true means the download was handed to the browser, not that a file was kept: the
+/// browser can still block it, fail to write it, or let the person dismiss its own prompt, and it
+/// tells the page none of that. So the web never answers false. It refuses a [name] with no
+/// extension.
 ///
 /// [name] is a file name with no folder in it: the person chooses where it goes. [mimeType] lets
 /// the platform label and open the file correctly.

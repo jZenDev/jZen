@@ -1033,6 +1033,14 @@ tasks:
         if [ "$found" -eq 0 ]; then
           echo "No Dart packages migrated yet - nothing to test. (ROADMAP step 2.)"
         fi
+      # Browser suites. The loop above runs on the host, which skips a `@TestOn('browser')` file
+      # without saying so, so each one is named here. Compiled to WebAssembly, as the web ships;
+      # needs Chrome, and fails without it.
+      - |
+        set -e
+        echo ">> flutter test --platform chrome --wasm (./zen_save_file)"
+        cd zen_save_file
+        flutter test --platform chrome --wasm --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM=web test/zen_save_file_web_test.dart
 
   test:apps:
     desc: Run the application examples' tests (Dart clients + Java servers)

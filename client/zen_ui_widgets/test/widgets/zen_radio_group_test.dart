@@ -1,4 +1,4 @@
-import 'dart:ui' show CheckedState;
+import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
@@ -140,10 +140,10 @@ void main() {
           for (final SemanticsData d in nodesWith(tester, SemanticsAction.tap)) d.label,
         ];
         expect(labels.where((String l) => l.contains('Billing')), isEmpty);
-        // Named exactly once across the whole tree.
-        int named = 0;
+        // Named exactly once across the whole tree, on the node that is the radio group.
+        final List<SemanticsNode> named = <SemanticsNode>[];
         void visit(SemanticsNode n) {
-          if (n.label == 'Billing') named++;
+          if (n.label.contains('Billing')) named.add(n);
           n.visitChildren((SemanticsNode c) {
             visit(c);
             return true;
@@ -151,7 +151,9 @@ void main() {
         }
 
         visit(rootSemantics(tester));
-        expect(named, 1);
+        expect(named, hasLength(1));
+        expect(named.single.label, 'Billing');
+        expect(named.single.role, SemanticsRole.radioGroup);
         handle.dispose();
       });
 

@@ -5,7 +5,7 @@ import '../l10n/generated/store_localizations.dart';
 
 /// Asks which of an issue action's candidates to use; pops the chosen id, or nothing on cancel.
 class ZenIssueChoicePrompt extends StatefulWidget {
-  /// The action's label, shown as the question.
+  /// The action's label, shown as the question: the candidates' group is labelled with it.
   final String title;
 
   /// The candidates as (id, label).
@@ -29,11 +29,8 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-          ),
-          const SizedBox(height: 12),
+          // The group's label is the question, shown and announced; a heading of the prompt's own
+          // would say it twice.
           Flexible(
             child: SingleChildScrollView(
               child: ZenRadioGroup<String>(

@@ -38,7 +38,8 @@ class ZenRadioOption<T extends Object> {
 /// that is a real answer. A [value] that matches no enabled option is shown as is and cannot be
 /// reached by the keyboard. A null [onChanged] disables the whole group.
 ///
-/// The group is announced as a radio group named [label]; each option as one control —
+/// [label] is shown above the options, so a caller adds no heading that repeats it. The group is
+/// announced as a radio group named [label]; each option as one control —
 /// "Monthly, radio button, selected, 2 of 3". Tab enters the group on the selected option (the
 /// first when nothing is selected) and leaves it; the arrow keys move the choice, skipping
 /// disabled options and wrapping at the ends; a [FocusRing] marks the focused option.
@@ -130,28 +131,28 @@ Widget _group<T extends Object>(
   List<Widget> rows,
 ) {
   final ThemeData theme = Theme.of(context);
-  return Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: label,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        // The group is named on its own node; the visible text is not a second reader stop.
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(label, style: theme.textTheme.titleSmall),
+  return RadioGroup<T>(
+    groupValue: value,
+    onChanged: (T? chosen) {
+      if (chosen != null) onChanged?.call(chosen);
+    },
+    // [RadioGroup] makes the node with the radio group role. This annotation opens no node of
+    // its own, so the name lands on that one and the role is never announced unnamed.
+    child: Semantics(
+      label: label,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // The group's node already carries the name; the visible text is not a second one.
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(label, style: theme.textTheme.titleSmall),
+            ),
           ),
-        ),
-        RadioGroup<T>(
-          groupValue: value,
-          onChanged: (T? chosen) {
-            if (chosen != null) onChanged?.call(chosen);
-          },
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
-        ),
-      ],
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+        ],
+      ),
     ),
   );
 }

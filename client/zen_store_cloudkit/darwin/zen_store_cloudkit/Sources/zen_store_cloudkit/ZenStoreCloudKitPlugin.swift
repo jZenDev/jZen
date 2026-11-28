@@ -4,6 +4,7 @@ import Flutter
 import FlutterMacOS
 #endif
 import Foundation
+import ZenCloudKitAccess
 
 /// The channel's entry point. The sync itself is `ZenCloudKitBridge`; this class only routes
 /// calls, and sets Data Protection on the store's directory, which needs no CloudKit at all.
@@ -35,14 +36,24 @@ public class ZenStoreCloudKitPlugin: NSObject, FlutterPlugin {
       }
       result(Self.protect(directory: URL(fileURLWithPath: path, isDirectory: true)))
     case "start":
+      let containerId = arguments["containerId"] as? String
+      // The bridge creates a CKContainer, which ends the process of an app not signed for it, so
+      // the signature is asked before there is a bridge (ADR-090).
+      if let reason = ZenCloudKitAccess.refusal(containerId: containerId) {
+        self.bridge?.detach()
+        self.bridge = nil
+        result(FlutterError(code: "not_entitled", message: reason, details: nil))
+        return
+      }
       let zone = arguments["zone"] as? String ?? "zen_store"
       let state = (arguments["state"] as? FlutterStandardTypedData)?.data
       let bridge = ZenCloudKitBridge(
         channel: channel,
-        containerId: arguments["containerId"] as? String,
+        containerId: containerId,
         zone: zone,
         state: state
       )
+      self.bridge?.detach()
       self.bridge = bridge
       Task {
         await bridge.start()
@@ -74,7 +85,7 @@ public class ZenStoreCloudKitPlugin: NSObject, FlutterPlugin {
         }
       }
     case "stop":
-      bridge?.stop()
+      bridge?.detach()
       bridge = nil
       result(nil)
     default:

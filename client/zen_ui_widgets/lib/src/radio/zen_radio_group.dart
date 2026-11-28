@@ -38,7 +38,9 @@ class ZenRadioOption<T extends Object> {
 /// that is a real answer. A [value] that matches no enabled option is shown as is and cannot be
 /// reached by the keyboard. A null [onChanged] disables the whole group.
 ///
-/// The group is announced as a radio group named [label]; each option as one control —
+/// [label] is drawn above the options unless [showLabel] is false, so a caller adds no heading
+/// of its own that repeats it. The group is announced as a radio group named [label] either way;
+/// each option as one control —
 /// "Monthly, radio button, selected, 2 of 3". Tab enters the group on the selected option (the
 /// first when nothing is selected) and leaves it; the arrow keys move the choice, skipping
 /// disabled options and wrapping at the ends; a [FocusRing] marks the focused option.
@@ -53,11 +55,19 @@ class ZenRadioGroup<T extends Object> extends StatelessWidget {
     required this.options,
     required this.value,
     required this.onChanged,
+    this.showLabel = true,
     super.key,
   });
 
   /// What the group chooses; also its accessible name.
   final String label;
+
+  /// Whether [label] is drawn above the options. It names the group either way.
+  ///
+  /// Pass false only when the screen already draws the same words next to the group, where the
+  /// group cannot put them — a prompt's title that stays while the options scroll. Wrap that
+  /// text in [ExcludeSemantics], or a screen reader meets the words twice.
+  final bool showLabel;
 
   /// The choices, in display order. At least one, with distinct values.
   final List<ZenRadioOption<T>> options;
@@ -76,8 +86,22 @@ class ZenRadioGroup<T extends Object> extends StatelessWidget {
       'radio option values must be unique',
     );
     return zenIsApplePlatform
-        ? buildCupertinoRadioGroup<T>(context, label, options, value, onChanged)
-        : buildMaterialRadioGroup<T>(context, label, options, value, onChanged);
+        ? buildCupertinoRadioGroup<T>(
+            context,
+            label,
+            options,
+            value,
+            onChanged,
+            showLabel: showLabel,
+          )
+        : buildMaterialRadioGroup<T>(
+            context,
+            label,
+            options,
+            value,
+            onChanged,
+            showLabel: showLabel,
+          );
   }
 }
 
@@ -88,9 +112,10 @@ Widget buildMaterialRadioGroup<T extends Object>(
   String label,
   List<ZenRadioOption<T>> options,
   T? value,
-  ValueChanged<T>? onChanged,
-) {
-  return _group<T>(context, label, value, onChanged, <Widget>[
+  ValueChanged<T>? onChanged, {
+  bool showLabel = true,
+}) {
+  return _group<T>(context, label, showLabel, value, onChanged, <Widget>[
     for (final ZenRadioOption<T> option in options)
       FocusRing.wrapping(
         child: RadioListTile<T>(
@@ -110,9 +135,10 @@ Widget buildCupertinoRadioGroup<T extends Object>(
   String label,
   List<ZenRadioOption<T>> options,
   T? value,
-  ValueChanged<T>? onChanged,
-) {
-  return _group<T>(context, label, value, onChanged, <Widget>[
+  ValueChanged<T>? onChanged, {
+  bool showLabel = true,
+}) {
+  return _group<T>(context, label, showLabel, value, onChanged, <Widget>[
     for (final ZenRadioOption<T> option in options)
       FocusRing.wrapping(
         child: ZenCupertinoRadioRow<T>(option: option, groupEnabled: onChanged != null),
@@ -120,38 +146,40 @@ Widget buildCupertinoRadioGroup<T extends Object>(
   ]);
 }
 
-/// The group's shell: the visible [label], the options, and the [RadioGroup] that owns the value
-/// and the keyboard (Tab into the selected option, arrows to move, Space to choose).
+/// The group's shell: the [label], drawn when [showLabel], the options, and the [RadioGroup] that
+/// owns the value and the keyboard (Tab into the selected option, arrows to move, Space to choose).
 Widget _group<T extends Object>(
   BuildContext context,
   String label,
+  bool showLabel,
   T? value,
   ValueChanged<T>? onChanged,
   List<Widget> rows,
 ) {
   final ThemeData theme = Theme.of(context);
-  return Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: label,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        // The group is named on its own node; the visible text is not a second reader stop.
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(label, style: theme.textTheme.titleSmall),
-          ),
-        ),
-        RadioGroup<T>(
-          groupValue: value,
-          onChanged: (T? chosen) {
-            if (chosen != null) onChanged?.call(chosen);
-          },
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
-        ),
-      ],
+  return RadioGroup<T>(
+    groupValue: value,
+    onChanged: (T? chosen) {
+      if (chosen != null) onChanged?.call(chosen);
+    },
+    // [RadioGroup] makes the node with the radio group role. This annotation opens no node of
+    // its own, so the name lands on that one and the role is never announced unnamed.
+    child: Semantics(
+      label: label,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // The group's node already carries the name; the visible text is not a second one.
+          if (showLabel)
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Text(label, style: theme.textTheme.titleSmall),
+              ),
+            ),
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+        ],
+      ),
     ),
   );
 }

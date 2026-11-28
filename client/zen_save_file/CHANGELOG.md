@@ -7,3 +7,5 @@
   bytes in the app's temporary directory once the request ends. A copy can still survive if the app
   is killed while the sheet is open, and upgrading does not remove copies that older releases left
   (see the README, "Temporary copies on iOS").
+- On the web, `zenSaveFile` answers `true` once it has started the download, instead of `false`, the
+  answer for a cancel. `true` there means handed to the browser, not known to be kept.

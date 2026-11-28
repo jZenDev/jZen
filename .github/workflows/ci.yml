@@ -125,6 +125,7 @@ jobs:
         run: task verify:contracts
       - name: Docs drift gate
         run: task verify:docs
+      # Its browser step uses the Chrome that this runner image ships.
       - run: task test:client
       - run: task test:admin
 

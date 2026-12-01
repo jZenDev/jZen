@@ -10,7 +10,9 @@ import 'navigation_more.dart';
 
 /// Platform-specific navigation builder for mobile platforms.
 /// It define the current platform via env variable ZEN_PLATFORM
-/// and returns a CupertinoTabBar or BottomNavigationBar
+/// and returns a CupertinoTabBar or BottomNavigationBar. A single destination gets
+/// neither: there is nothing to switch to, and BottomNavigationBar refuses fewer
+/// than two items.
 const PlatformNavigationBuilder buildMobileNavigation = _widget;
 
 Widget _widget({
@@ -21,6 +23,10 @@ Widget _widget({
   ValueChanged<String>? onItemSelectedId,
   String? labelMore,
 }) {
+  if (items.length == 1) {
+    return Scaffold(body: items[selectedIndex].builder(context));
+  }
+
   final moreLabel = labelMore ?? NavigationLocalizations.of(context).more;
   final List<ZenNavigationItem> visible = items.take(zenMaxItemsMobile).toList();
   final List<ZenNavigationItem> overflow = items.length > zenMaxItemsMobile

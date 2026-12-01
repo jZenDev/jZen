@@ -20,6 +20,7 @@ import 'zen_navigation_item.dart';
 /// a 'more' button will be displayed, which will open a screen with the
 /// remaining items. The 'more' label is customizable via [labelMore], and otherwise comes
 /// from the typed, generated `NavigationLocalizations` resolved from the [BuildContext].
+/// With a single item, mobile shows its page without a bar.
 ///
 /// Example:
 /// ```dart

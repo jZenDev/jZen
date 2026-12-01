@@ -91,7 +91,8 @@ ZenNavigation(
 ## 📛 Badges and overflow
 
 Set `badgeCount` on an item to show a notification badge. On mobile, more than four items
-overflow into a customizable "More" menu (`labelMore`).
+overflow into a customizable "More" menu (`labelMore`). With a single item, mobile shows its
+page without a bar, since there is nothing to switch to.
 
 ## 💡 Example
 

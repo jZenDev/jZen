@@ -80,8 +80,8 @@ void main() {
         ),
       );
 
-      // BottomNavigationBar should be present
-      expect(find.byType(BottomNavigationBar), findsOneWidget);
+      // The platform's bar should be present
+      expect(find.byType(zenIsIOS ? CupertinoTabBar : BottomNavigationBar), findsOneWidget);
 
       // Tap the 'More' label to navigate to the overflow page
       await tester.tap(find.text('More'));
@@ -96,6 +96,41 @@ void main() {
       expect(selected, equals(4));
     },
   );
+
+  testWidgets('mobile navigation shows a single destination without a bar', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: [
+          ...NavigationLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: NavigationLocalizations.supportedLocales,
+        home: Builder(
+          builder: (ctx) => buildMobileNavigation(
+            context: ctx,
+            selectedIndex: 0,
+            onItemSelected: (_) {},
+            items: [
+              ZenNavigationItem(
+                id: 'only',
+                label: 'Only',
+                icon: Icons.home,
+                builder: (c) => const Text('Only content'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Only content'), findsOneWidget);
+    expect(find.byType(BottomNavigationBar), findsNothing);
+    expect(find.byType(CupertinoTabBar), findsNothing);
+    expect(find.text('Only'), findsNothing);
+  });
 
   testWidgets('mobile navigation overflow opens NavigationMorePage and selects', (
     WidgetTester tester,

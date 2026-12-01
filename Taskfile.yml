@@ -977,6 +977,7 @@ tasks:
       - task: test:server
       - task: test:client
       - task: test:apps
+      - task: test:client:mobile
       - task: test:admin
       - task: test:e2e
 
@@ -1093,6 +1094,41 @@ tasks:
     cmds:
       - ./mvnw -B -q install -DskipTests
       - ./mvnw -B -f ../{{.DEMO_SERVER_DIR}}/pom.xml test
+
+  test:client:mobile:
+    desc: Run every Flutter suite (client and apps) compiled for ios and for android
+    summary: |
+      `test:client` and `test:apps:client` compile each Flutter suite with the HOST's ZEN_PLATFORM,
+      which is never a phone. ZEN_PLATFORM is a compile-time constant, so those runs build only the
+      desktop side of every zenIsIOS / zenIsAndroid branch, and a test declared under
+      `if (zenIsMobile)` is not even registered. The runner builds compile the mobile code but run
+      none of it. These two rows run it, on the Dart VM: no device, simulator or emulator.
+
+      Every Flutter suite takes part, with no list to keep: a package added later is covered by
+      existing. A test written for one platform says so in code (an `if` or a `skip:` on a zenIs*
+      constant). Pure-Dart packages run once, in `test:client`.
+    silent: true
+    cmds:
+      - task: generate:l10n
+      - |
+        set -e
+        cd "{{.ROOT_DIR}}"
+        found=0
+        for pubspec in $(git ls-files -- ':(glob){{.CLIENT_DIR}}/**/pubspec.yaml' ':(glob){{.APPS_DIR}}/**/pubspec.yaml'); do
+          pkgdir=$(dirname "$pubspec")
+          [ -d "$pkgdir/test" ] || continue
+          grep -qE '^[[:space:]]*(flutter|flutter_test):' "$pubspec" || continue
+          found=1
+          for platform in ios android; do
+            echo ">> flutter test ($pkgdir, ZEN_PLATFORM=$platform)"
+            (cd "$pkgdir" && flutter test --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM="$platform")
+          done
+        done
+        # A walk that finds nothing must not pass: it would report two green rows having run neither.
+        if [ "$found" -eq 0 ]; then
+          echo "test:client:mobile found no Flutter package with tests under {{.CLIENT_DIR}} or {{.APPS_DIR}}."
+          exit 1
+        fi
 
   test:client:matrix:
     desc: Recompile-per-env/platform matrix for the compile-time client seams

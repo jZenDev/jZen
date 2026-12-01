@@ -131,6 +131,10 @@ jobs:
         run: task verify:save-file-entitlements
       # Its browser step uses the Chrome that this runner image ships.
       - run: task test:client
+      # The step above compiles every Flutter suite for this Linux host, so it never builds the
+      # ios or android side of a ZEN_PLATFORM branch. These rows do, for client/ and apps/.
+      - name: Flutter suites compiled for ios and android
+        run: task test:client:mobile
       - run: task test:admin
 
       # Compiling the web bundle IS a gate, not a build step. No test compiles it, so a Flutter

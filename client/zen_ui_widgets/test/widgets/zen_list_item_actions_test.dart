@@ -32,11 +32,7 @@ void main() {
       expect(find.bySemanticsLabel('Show actions'), findsNothing);
       final node = tester.getSemantics(find.text('Item'));
       final action = node.getSemanticsData().customSemanticsActionIds!.single;
-      tester.binding.rootPipelineOwner.semanticsOwner!.performAction(
-        node.id,
-        SemanticsAction.customAction,
-        action,
-      );
+      node.owner!.performAction(node.id, SemanticsAction.customAction, action);
       expect(calls, 1);
       semantics.dispose();
       return;

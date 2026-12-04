@@ -107,6 +107,9 @@ vars:
   # summary step 1f and STANDARDS "Deployment model" ("no deployed environment fact is written
   # into the repository" — an account NAME is an identifier like a service URL, not a secret, so
   # it is a var with a loud-failure default, the same shape as GCP_PROJECT).
+  # The one Secret Manager secret the application keeps its secrets in (ADR-091): a properties
+  # file mounted at /work/config/application.properties. Same name and default as Taskfile.app.yml's.
+  ZEN_SECRETS_NAME: '{{.ZEN_SECRETS_NAME | default "ZEN_SECRETS"}}'
   RUNTIME_SERVICE_ACCOUNT: '{{.RUNTIME_SERVICE_ACCOUNT | default ""}}'
 
   # F6 of docs/plans/implemented/SECURITY-ARCHITECTURE-REVIEW.md: nothing verifies that the image in
@@ -1176,7 +1179,7 @@ tasks:
     summary: |
       Covers the scripts on the Python side of STANDARDS "Scripting" — `verify:boundaries`,
       `verify:modules`, `verify:docs`, `verify:widget-files`, `verify:design-imports`,
-      `verify:save-file-entitlements`, `seed-admin`, `audit-maven`, and `deploy-cleanup` (against stub `gcloud` and `docker`).
+      `verify:save-file-entitlements`, `seed-admin`, `audit-maven`, `deploy-cleanup` (against stub `gcloud` and `docker`), and `zen-secrets` (against a stub `gcloud`).
 
       `audit-maven`'s tests are about one property above all: that the gate cannot report a clean
       result when it checked nothing. That is not a hypothetical — it is what disqualified both
@@ -2109,21 +2112,79 @@ tasks:
            run until you remove it (or set CLEANUP_REGISTRY=off). Nothing to do by hand here;
            inspect what it would do with `CLEANUP_DRY_RUN=1 task zen:deploy:cleanup`.
 
-        1. The seven genuine secrets. `--set-secrets` below fails the deploy if any is absent,
-           so create them all before the first run.
+        1. The application's secrets: ONE Secret Manager secret, ZEN_SECRETS (ADR-091). Secret
+           Manager bills per active secret VERSION, so nine secrets cost nine times what one
+           does. They live as one Java properties file in one secret, which the deploy mounts at
+           /work/config/application.properties; Quarkus reads that file at runtime (config
+           ordinal 260, above the jar's own application.properties, below environment
+           variables), so `${DB_PASSWORD}` and every other reference resolves with no code change.
+           The deploy refuses to start, before it builds or migrates anything, if the file lacks a
+           required key, and names the key (never a value).
 
-             mk() { printf '%s' "$2" | gcloud secrets create "$1" --data-file=- --project=PROJECT; }
+           Each value is read from stdin, so it is never in a shell history. The first `set`
+           creates the secret; every `set` adds a version and destroys the older ones (a version
+           left enabled keeps billing). A value containing a newline or `${` is refused.
 
-             mk SUPABASE_KEY       "<publishable/anon key>"
-             mk DB_URL             "jdbc:postgresql://<pooler-host>:5432/postgres"
-             mk DB_USERNAME        "postgres.<ref>"
-             mk DB_PASSWORD        "<database password>"
-             mk SMTP_USERNAME      "<smtp login>"
-             mk SMTP_PASSWORD      "<smtp api key>"
-             mk ZEN_JOBS_TRIGGER_TOKEN "<minted token>"
+             export GCP_PROJECT=PROJECT
+             printf '%s' "<publishable/anon key>"   | task zen:secrets:set KEY=SUPABASE_KEY
+             printf '%s' "jdbc:postgresql://<pooler-host>:5432/postgres" \
+                                                    | task zen:secrets:set KEY=DB_URL
+             printf '%s' "postgres.<ref>"           | task zen:secrets:set KEY=DB_USERNAME
+             printf '%s' "<database password>"      | task zen:secrets:set KEY=DB_PASSWORD
+             printf '%s' "<smtp login>"             | task zen:secrets:set KEY=SMTP_USERNAME
+             printf '%s' "<smtp api key>"           | task zen:secrets:set KEY=SMTP_PASSWORD
+             printf '%s' "<minted token>"           | task zen:secrets:set KEY=ZEN_JOBS_TRIGGER_TOKEN
+             task zen:secrets:check
 
-           (APP_DB_USERNAME/APP_DB_PASSWORD are an eighth and ninth secret, created only if the
-           optional least-privilege role from step 1c is adopted — see there.)
+           (APP_DB_USERNAME/APP_DB_PASSWORD are two more keys of the same file, set only if the
+           optional least-privilege role from step 1c is adopted — see there. They are present
+           together or not at all, and `check` fails if only one is.)
+
+        1-move. MOVING AN EXISTING DEPLOYMENT FROM ONE-SECRET-PER-KEY (once; skip on a new
+           environment). An older deploy bound each value as its own secret, billed per version.
+           The switch is ONE deploy, because `--set-secrets` replaces the whole list: dropping the
+           per-key bindings and adding the file happen together, and the migration job, which runs
+           first, is the canary — if it cannot boot on the file, nothing is deployed and the
+           previous revision keeps serving on the per-key secrets, which are still there.
+
+             a. Build the bundle from the per-key secrets (reads them, deletes nothing; it takes
+                APP_DB_USERNAME/APP_DB_PASSWORD too when both exist, so the privilege split
+                survives; it refuses if ZEN_SECRETS exists already):
+
+                  GCP_PROJECT=PROJECT task zen:secrets:bundle
+                  GCP_PROJECT=PROJECT task zen:secrets:check
+
+             b. Deploy as usual. The output says "Database privilege split ON" if the pair was
+                carried over; if you expected ON and it says OFF, stop and look at (a).
+
+                  RUNTIME_SERVICE_ACCOUNT=... COSIGN_CERT_IDENTITY=... GCP_PROJECT=PROJECT \
+                    task deploy:cloudrun
+
+             c. Verify before deleting anything: the service answers, the migration job's last
+                execution succeeded, and each of them binds exactly one secret.
+
+                  gcloud run services describe SERVICE --project=PROJECT --region=REGION \
+                    | grep -E 'secretName|secretKeyRef'
+                  gcloud run jobs describe MIGRATE_JOB --project=PROJECT --region=REGION \
+                    | grep -E 'secretName|secretKeyRef'
+
+                Want one `secretName: ZEN_SECRETS` from each and no `secretKeyRef` at all (a
+                secretKeyRef is an env var still bound to a per-key secret).
+
+             d. Only then delete the old per-key secrets. This is irreversible, so the task does
+                not do it; list them first and delete by hand:
+
+                  gcloud secrets list --project=PROJECT
+                  for s in SUPABASE_KEY DB_URL DB_USERNAME DB_PASSWORD SMTP_USERNAME \
+                           SMTP_PASSWORD ZEN_JOBS_TRIGGER_TOKEN APP_DB_USERNAME APP_DB_PASSWORD; do
+                    gcloud secrets delete "$s" --project=PROJECT --quiet
+                  done
+                  gcloud secrets list --project=PROJECT      # want: ZEN_SECRETS, nothing else
+
+                (A name that does not exist errors and is skipped: APP_DB_* exist only if the
+                split was on.) Cloud Run keeps older revisions for rollback, and the ones from
+                before the switch still bind the per-key secrets: after (d) a rollback onto one
+                of those fails at boot, so roll forward instead.
 
         1a-config. Eight PUBLIC configuration values (issue #90) — public by construction: the
            URLs are already in the app's own manifests and redirect config, and the SMTP
@@ -2241,10 +2302,11 @@ tasks:
               psql "postgresql://postgres.<ref>:<db-password>@<pooler-host>:5432/postgres" \
                 -c "ALTER ROLE zen_runtime WITH LOGIN PASSWORD '<new-strong-password>'"
 
-            Then store the credentials and redeploy:
+            Then store the credentials in the application's secret and redeploy. Set both: the
+            deploy turns the split ON only when the pair is there, and `check` fails on one alone.
 
-              mk APP_DB_USERNAME "zen_runtime.<ref>"
-              mk APP_DB_PASSWORD "<the same password>"
+              printf '%s' "zen_runtime.<ref>"     | GCP_PROJECT=PROJECT task zen:secrets:set KEY=APP_DB_USERNAME
+              printf '%s' "<the same password>"   | GCP_PROJECT=PROJECT task zen:secrets:set KEY=APP_DB_PASSWORD
 
             THE USERNAME FORM. The pooler multiplexes projects and reads the tenant from the
             suffix after the last dot, which is why the DDL user is `postgres.<ref>` rather than
@@ -2268,7 +2330,7 @@ tasks:
             (see DB_URL above). Report it and leave the split off.
 
             Rotation note: the DDL role's password and the runtime role's password are now two
-            independent secrets. Rotating DB_PASSWORD no longer rotates the credential the
+            independent keys of the secret. Rotating DB_PASSWORD no longer rotates the credential the
             application serves with, and vice versa.
 
             If you ever need to REMOVE the role, `DROP OWNED BY zen_runtime` is refused with
@@ -2338,10 +2400,23 @@ tasks:
                                   ZEN_ALLOW_SCHEMA_ROLLBACK written EVERY time — `set`, not
                                   `update`, so an override from a previous deploy cannot linger
                                   and silently disable the schema gate for every deploy after it.
-              --set-secrets       the service's list, minus APP_DB_*. Flyway runs on the DDL
-                                  credentials because ADR-031 made migrating and serving
+              --set-secrets       the same single file as the service:
+                                  /work/config/application.properties=ZEN_SECRETS:latest.
+              --set-env-vars      also APP_DB_USERNAME=${DB_USERNAME} and
+                                  APP_DB_PASSWORD=${DB_PASSWORD}, as literals. Flyway runs on the
+                                  DDL credentials because ADR-031 made migrating and serving
                                   different privileges; zen_runtime holds neither DDL nor even a
-                                  read of flyway_schema_history.
+                                  read of flyway_schema_history. The job itself migrates on
+                                  Flyway's own DDL datasource (quarkus.flyway.* = DB_*), so
+                                  APP_DB_* never reaches it. They are set anyway as
+                                  defence-in-depth: the file is shared with the service, and a
+                                  job that ever opened the application datasource would
+                                  otherwise serve as the least-privilege role, which cannot do
+                                  DDL. An EMPTY APP_DB_USERNAME would not undo that (SmallRye
+                                  does not fall back on an empty value inside ${A:default};
+                                  ADR-091), so the job's APP_DB_* are REFERENCES to DB_*: not
+                                  secrets, just the names of keys in the file, resolved by
+                                  Quarkus.
               --max-retries=0     a retry would re-run a migration that already failed halfway,
                                   against a schema Flyway has recorded as failed, turning one
                                   legible error into two.
@@ -2350,7 +2425,14 @@ tasks:
             account (RUNTIME_SERVICE_ACCOUNT, step 1f), so step 2's secret binding covers both.
             If you run the job as a DIFFERENT service account (--service-account), that account
             needs its own roles/secretmanager.secretAccessor binding or every execution fails at
-            boot on a secret it cannot read.
+            boot on the secret it cannot read.
+
+            What the job proves, and what it does not. Because it runs first, it proves the file
+            mount works and that DB_* resolves from it: a job that cannot read the file, or finds
+            no DB_*, fails and nothing is deployed. It does NOT exercise the APP_DB_* references
+            above, because it never opens the application datasource (MigrateOnlyRunner uses only
+            Flyway's). The evidence that the references resolve to DB_* is
+            SecretBundleConfigTest, which runs the real application.properties through SmallRye.
 
         1f. THE RUNTIME SERVICE ACCOUNT (required — this is finding F1 of
             docs/plans/implemented/SECURITY-ARCHITECTURE-REVIEW.md). deploy:cloudrun REFUSES to run without
@@ -2370,8 +2452,8 @@ tasks:
                 --role="roles/secretmanager.secretAccessor"
 
             Nothing else: no roles/editor, no roles/run.invoker, no roles/iam.serviceAccountUser.
-            The migration job (1e) runs on DDL DATABASE credentials read from that same secret
-            set — a Postgres role, not a GCP permission — so it needs no IAM role beyond the one
+            The migration job (1e) runs on DDL DATABASE credentials read from the same
+            secret — a Postgres role, not a GCP permission — so it needs no IAM role beyond the one
             above; a separate, narrower GCP identity for the job would buy nothing since
             secretAccessor is already the floor for both, and would only reintroduce the thing
             this finding removes (an identity nobody named) the moment the two drift. Pass it on
@@ -2400,9 +2482,9 @@ tasks:
             COSIGN_CERT_OIDC_ISSUER defaults to https://accounts.google.com; override it if you
             sign in with a different provider (e.g. https://github.com/login/oauth for GitHub).
 
-        2. Let the runtime service account read those secrets. Without this the revision is
+        2. Let the runtime service account read the secret. Without this the revision is
            created and then fails to start, because --set-secrets is resolved at boot. The same
-           binding is what lets the migration job in 1e read them. (This is the same binding
+           binding is what lets the migration job in 1e read it. (This is the same binding
            step 1f already performs for the dedicated account — repeated here only if you are
            re-pointing an EXISTING deployment at a different account.)
 
@@ -2413,13 +2495,14 @@ tasks:
         3. Scheduled work. Jobs do not run until this exists, which means GDPR retention
            does not run either — the mechanism is proven (ADR-008) but nothing calls it.
 
-        3a. Mint and store the trigger secret. The service is deployed
-           allow-unauthenticated, so this header secret is what stands between the
+        3a. Mint and store the trigger token (the ZEN_JOBS_TRIGGER_TOKEN key of the application's
+           secret; skip if step 1 already set it). The service is deployed
+           allow-unauthenticated, so this header token is what stands between the
            internet and the job that erases dormant personal data. The endpoint fails
-           closed: with no secret configured it rejects every call.
+           closed: with no token configured it rejects every call.
 
              openssl rand -base64 32 | tr -d '\n' | \
-               gcloud secrets create ZEN_JOBS_TRIGGER_TOKEN --data-file=- --project=PROJECT
+               GCP_PROJECT=PROJECT task zen:secrets:set KEY=ZEN_JOBS_TRIGGER_TOKEN
 
         3b. Create the single scheduler entry. Hourly is ample: due-ness is computed from
            each job's own last_run_at, so the tick rate only bounds how soon a due job is
@@ -2430,13 +2513,15 @@ tasks:
                --schedule="0 * * * *" \
                --uri="https://SERVICE_URL/api/v1/jobs/trigger" \
                --http-method=POST \
-               --headers="X-Zen-Job-Token=$(gcloud secrets versions access latest \
-                 --secret=ZEN_JOBS_TRIGGER_TOKEN --project=PROJECT)"
+               --headers="X-Zen-Job-Token=$(GCP_PROJECT=PROJECT \
+                 task zen:secrets:get KEY=ZEN_JOBS_TRIGGER_TOKEN)"
 
            The flag is --headers on `create` and --update-headers on `update`; using the
            wrong one makes gcloud echo the token in its error message, which is how a
-           secret ends up in a shell history or a terminal log. Reading it from Secret
-           Manager inline, as above, keeps it off the command line either way.
+           secret ends up in a shell history or a terminal log. Reading it from the secret
+           inline, as above, keeps it off the command line either way. A token you rotate with
+           `zen:secrets:set` must be given to the scheduler again (`gcloud scheduler jobs update
+           http zen-jobs-tick --update-headers=...`), or the tick is rejected.
 
         A missed tick is not a lost run: the next one sees a stale last_run_at and catches
         up. That is what makes GDPR retention a guarantee here rather than a hope.
@@ -2478,6 +2563,13 @@ tasks:
           echo "      GCP_PROJECT={{.GCP_PROJECT}} task deploy:cloudrun"
           exit 1
         fi
+      # Fail closed on the secrets BEFORE anything is built, pushed or migrated. `--set-secrets` used to
+      # refuse a missing per-key secret; a missing KEY inside the mounted file would surface only
+      # at boot, or silently where application.properties has a default. This names the missing
+      # required keys (never a value) and costs one gcloud call, not a native compile.
+      - task: zen:secrets:check
+        vars:
+          GCP_PROJECT: '{{.GCP_PROJECT}}'
       # Before any build: a dirty tree makes the image tag a lie. This is cmd #2 so it
       # costs a second, not a native compile, to find out.
       - |
@@ -2610,15 +2702,21 @@ tasks:
         fi
         echo "Signature and SBOM attestation verified."
 
-        # The secret set both the job and the service read. Declared here because the migration
-        # job needs it too and must not drift from the service's: they are the same application,
-        # booting the same startup guards, from the same image.
+        # The ONE secret both the job and the service read (ADR-091): a properties file mounted at
+        # /work/config/application.properties, the WORKDIR of the native image. Quarkus loads
+        # $PWD/config/application.properties at runtime on its own (ordinal 260: above the jar's
+        # application.properties, below environment variables), so the `${DB_PASSWORD}`-style
+        # references in application.properties resolve against it and nothing in the application
+        # changes. One mount, declared once, so the job cannot drift from the service: they are the
+        # same application, booting the same startup guards, from the same image.
         #
-        # Nine genuine secrets only (issue #90) — the eight values that are public configuration
-        # (SUPABASE_URL, SITE_URL, CORS_ORIGINS, AUTH_REDIRECT_URI, AUTH_REDIRECT_URIS, SMTP_HOST,
-        # SMTP_PORT, SMTP_FROM) are passed below as plain --set-env-vars literals instead, so
-        # Secret Manager stops billing storage for values with no confidentiality to protect.
-        SECRETS="SUPABASE_KEY=SUPABASE_KEY:latest,DB_URL=DB_URL:latest,DB_USERNAME=DB_USERNAME:latest,DB_PASSWORD=DB_PASSWORD:latest,SMTP_USERNAME=SMTP_USERNAME:latest,SMTP_PASSWORD=SMTP_PASSWORD:latest,ZEN_JOBS_TRIGGER_TOKEN=ZEN_JOBS_TRIGGER_TOKEN:latest"
+        # What the file holds is the genuine secrets only (issue #90) — the eight values that are
+        # public configuration (SUPABASE_URL, SITE_URL, CORS_ORIGINS, AUTH_REDIRECT_URI,
+        # AUTH_REDIRECT_URIS, SMTP_HOST, SMTP_PORT, SMTP_FROM) are passed below as plain
+        # --set-env-vars literals instead, so Secret Manager stops billing for values with no
+        # confidentiality to protect. Environment variables win over the file, which is what lets
+        # those literals (and the job's APP_DB_* references below) override it.
+        SECRETS_MOUNT="/work/config/application.properties={{.ZEN_SECRETS_NAME}}:latest"
 
         # The eight public-configuration values (see comment above). Required, not optional —
         # Quarkus config validation fails to boot without them, on the job exactly as much as on
@@ -2659,8 +2757,23 @@ tasks:
         #
         # DDL credentials, and deliberately NOT APP_DB_*: ADR-031 gave Flyway its own connection
         # because migrating and serving are different privileges, and zen_runtime holds neither
-        # DDL nor a read of flyway_schema_history. The APP_DB_* pair is appended below, for the
-        # service only.
+        # DDL nor a read of flyway_schema_history. The service and this job now read the SAME file,
+        # which may hold APP_DB_*, and application.properties points the datasource at
+        # ${APP_DB_USERNAME:${DB_USERNAME}}. The job migrates on Flyway's own DDL datasource
+        # (quarkus.flyway.* = DB_*; MigrateOnlyRunner never opens the application datasource), so
+        # APP_DB_* does not reach it today. The job still sets APP_DB_USERNAME and APP_DB_PASSWORD as
+        # environment variables, which beat the file, to the REFERENCES ${DB_USERNAME} and
+        # ${DB_PASSWORD}: defence-in-depth, so that a job which ever did open that datasource would
+        # not serve as the least-privilege role, which cannot do DDL.
+        #
+        # A reference and not an empty string: SmallRye treats an empty value as missing when a
+        # property is read, but NOT inside ${A:default}, where an empty A wins and the default is
+        # never used — the datasource would get no role at all (ADR-091; SecretBundleConfigTest
+        # pins both behaviours). And a reference and not a secret: `${DB_USERNAME}` is the NAME of a
+        # key in the file, resolved by Quarkus, so no credential is written into the job's
+        # configuration. It is single-quoted below so neither this shell nor go-task expands it. The
+        # job does NOT prove these references survive Cloud Run (it never exercises them); it proves
+        # the file mount and DB_* resolution, and runs first, so a failure there ships nothing.
         #
         # --set-env-vars, not --update-env-vars, and that is the load-bearing choice here:
         # ZEN_ALLOW_SCHEMA_ROLLBACK is written on EVERY deploy. An override left behind by a
@@ -2688,7 +2801,8 @@ tasks:
           --set-env-vars="SMTP_HOST=$SMTP_HOST" \
           --set-env-vars="SMTP_PORT=$SMTP_PORT" \
           --set-env-vars="SMTP_FROM=$SMTP_FROM" \
-          --set-secrets="$SECRETS" \
+          --set-env-vars='APP_DB_USERNAME=${DB_USERNAME},APP_DB_PASSWORD=${DB_PASSWORD}' \
+          --set-secrets="$SECRETS_MOUNT" \
           >/dev/null
         echo "Migrating with $IMAGE (job {{.MIGRATE_JOB_NAME}}, schema gate: $([ "$ROLLBACK" = true ] && echo OVERRIDDEN || echo on))..."
         if gcloud run jobs execute {{.MIGRATE_JOB_NAME}} \
@@ -2715,23 +2829,23 @@ tasks:
           exit 1
         fi
 
-        # The least-privilege database role (ADR-031) is OPTIONAL and provisioned out of band,
-        # so it is attached only when both of its secrets exist. Which branch was taken is
-        # printed rather than assumed: a deploy that quietly kept serving as the owner because
-        # a secret was misnamed is exactly the silent regression this whole wave is about.
-        # Appended to the SERVICE's secrets only — the migration job above deliberately runs
-        # without it, on the DDL role.
-        have_role=1
-        for s in APP_DB_USERNAME APP_DB_PASSWORD; do
-          gcloud secrets describe "$s" --project={{.GCP_PROJECT}} >/dev/null 2>&1 || have_role=0
-        done
-        if [ "$have_role" = "1" ]; then
-          SECRETS="$SECRETS,APP_DB_USERNAME=APP_DB_USERNAME:latest,APP_DB_PASSWORD=APP_DB_PASSWORD:latest"
-          echo "Database privilege split ON: the app will serve as the least-privilege role."
-        else
-          echo "Database privilege split OFF: APP_DB_USERNAME/APP_DB_PASSWORD are not both in"
-          echo "Secret Manager, so the app serves as the DDL role. See summary step 1c."
-        fi
+        # The least-privilege database role (ADR-031) is OPTIONAL and provisioned out of band, so
+        # "ON" means both of its keys are in the bundle. Which branch was taken is printed rather
+        # than assumed: a deploy that quietly kept serving as the owner because a key was misnamed
+        # is exactly the silent regression this whole wave is about. The service needs nothing
+        # extra either way — the file carries the keys and application.properties does the rest —
+        # so this only reports. `has` answers 0 present, 1 absent, 2 could not read the bundle; the
+        # last is not an OFF, so it stops the deploy.
+        have_rc=0
+        python3 "{{.ROOT_DIR}}/scripts/zen-secrets.py" has APP_DB_USERNAME APP_DB_PASSWORD \
+          --project={{.GCP_PROJECT}} --secret={{.ZEN_SECRETS_NAME}} || have_rc=$?
+        case "$have_rc" in
+          0) echo "Database privilege split ON: the app will serve as the least-privilege role." ;;
+          1)
+            echo "Database privilege split OFF: APP_DB_USERNAME/APP_DB_PASSWORD are not in"
+            echo "{{.ZEN_SECRETS_NAME}}, so the app serves as the DDL role. See summary step 1c." ;;
+          *) exit 1 ;;
+        esac
         # ZEN_BUILD_ID is the validator every static response is served with
         # (zen.transport.StaticCacheHeaders). It defaults to the Maven build timestamp baked into
         # zen-transport, and is overridden here with the commit SHA that already tags the image —
@@ -2788,7 +2902,7 @@ tasks:
           --set-env-vars="SMTP_HOST=$SMTP_HOST" \
           --set-env-vars="SMTP_PORT=$SMTP_PORT" \
           --set-env-vars="SMTP_FROM=$SMTP_FROM" \
-          --set-secrets="$SECRETS"
+          --set-secrets="$SECRETS_MOUNT"
       # Last, and only reached once `gcloud run deploy` has exited 0: what this deploy and the ones
       # before it left behind (registry versions, revisions, local images). The service is live by
       # now, so a failure here is reported as the cleanup's and exits non-zero without undoing it
@@ -2813,16 +2927,18 @@ tasks:
 
       1. THE ENTIRE GCP PROJECT — `gcloud projects delete`, not a resource-by-resource sweep.
          Deleting the project removes the Cloud Run service, the migration job, the scheduler
-         job, all fifteen secrets, the Artifact Registry repo, every IAM binding and enabled API, AND unlinks
-         billing, in one atomic operation. An empty project left behind is exactly the "$0 so
+         job, the application's one secret (ZEN_SECRETS, which the project delete takes with
+         it), the Artifact Registry repo, every IAM binding and enabled API, AND
+         unlinks billing, in one atomic operation. An empty project left behind is exactly the "$0 so
          leave it" leftover this task exists to reject. It is recoverable for 30 days, which
          is the safety net.
 
       2. THE SUPABASE PROJECT — deleted via the Management API. This needs a credential the
          deploy never stored, so export SUPABASE_ACCESS_TOKEN (Supabase dashboard → Account →
-         Access Tokens). The project ref is read from the SUPABASE_URL secret before the GCP
-         project is deleted; pass SUPABASE_REF to override, or SKIP_SUPABASE=1 only if it was
-         already removed. Without the token the task deletes GCP and Docker, then FAILS,
+         Access Tokens). The project ref comes from SUPABASE_REF, or from SUPABASE_URL in your
+         shell (the same variable deploy:cloudrun requires; it is public configuration, not a
+         secret, so it is not in Secret Manager). With neither, and no SKIP_SUPABASE=1 to say
+         the project was already removed, the task refuses BEFORE it deletes anything. Without the token the task deletes GCP and Docker, then FAILS,
          telling you Supabase is still live — it never claims a clean teardown it did not do.
 
       3. LOCAL DOCKER — the jZen images this workflow built or pulled (the Artifact Registry
@@ -2850,13 +2966,24 @@ tasks:
         incomplete=0
         echo "Tearing down EVERYTHING for ${GCP_PROJECT}. Nothing is meant to remain."
 
-        # --- Supabase ref must be read BEFORE the GCP project (and its secrets) are deleted.
+        # --- The Supabase ref, from the operator's shell, and BEFORE anything is deleted. SUPABASE_URL
+        # is public configuration passed to the deploy as an environment literal, so Secret Manager
+        # has never held it since issue #90; this used to read it from there with errors discarded.
+        # Without a ref the Supabase project cannot be named, and a teardown that deletes GCP first
+        # and then cannot find the other half is the partial teardown this task exists to refuse.
         ref="${SUPABASE_REF:-}"
         if [ -z "$ref" ] && [ "${SKIP_SUPABASE:-0}" != "1" ]; then
-          url=$(gcloud secrets versions access latest --secret=SUPABASE_URL \
-                  --project="${GCP_PROJECT}" 2>/dev/null || true)
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "Refusing to destroy: the Supabase project cannot be named. Set SUPABASE_URL (the value" >&2
+            echo "deploy:cloudrun was given), or SUPABASE_REF, or SKIP_SUPABASE=1 if it is already gone." >&2
+            exit 1
+          fi
           # https://<ref>.supabase.co -> <ref>
-          ref=$(printf '%s' "$url" | sed -n 's#https\{0,1\}://\([^.]*\)\.supabase\.co.*#\1#p')
+          ref=$(printf '%s' "$SUPABASE_URL" | sed -n 's#https\{0,1\}://\([^.]*\)\.supabase\.co.*#\1#p')
+          if [ -z "$ref" ]; then
+            echo "Refusing to destroy: SUPABASE_URL is not https://<ref>.supabase.co. Pass SUPABASE_REF." >&2
+            exit 1
+          fi
         fi
 
         # --- 1. Supabase project (while its ref/token are still available).
@@ -2882,7 +3009,7 @@ tasks:
         # --- 2. The whole GCP project: one atomic delete, takes everything with it.
         if gcloud projects describe "${GCP_PROJECT}" >/dev/null 2>&1; then
           gcloud projects delete "${GCP_PROJECT}" --quiet \
-            && echo "  deleted GCP project ${GCP_PROJECT} (service, migration job, scheduler, secrets, registry, IAM, APIs; billing unlinked)" \
+            && echo "  deleted GCP project ${GCP_PROJECT} (service, migration job, scheduler, secret, registry, IAM, APIs; billing unlinked)" \
             || { echo "  FAILED to delete GCP project ${GCP_PROJECT}."; incomplete=1; }
         else
           echo "  GCP project ${GCP_PROJECT} already gone."

@@ -386,3 +386,18 @@ than left at a prompt nobody can see.
 For enumerated devices the platform comes from Flutter's `targetPlatform`, never from the shape of the id — `emulator-5554`
 and a simulator UUID are both just strings, and guessing there is how an Android emulator once
 built with `ZEN_PLATFORM=ios` and skipped the JDK check that would have explained the failure.
+
+## 🔐 zen-secrets.py — one Secret Manager secret per application
+
+```
+task zen:secrets:bundle                       # once: per-key secrets -> the one properties secret
+printf '%s' "$V" | task zen:secrets:set KEY=DB_PASSWORD   # value on stdin; older versions destroyed
+task zen:secrets:check                        # names of missing required keys, never a value
+task zen:secrets:get KEY=ZEN_JOBS_TRIGGER_TOKEN           # the only command that prints a value
+```
+
+Secret Manager bills per active secret version, so an application keeps its secrets as one
+`.properties` file in one secret. The format is Java properties because Quarkus reads it: `\` is
+doubled, a value with a newline, another control character or `${` is refused, and nothing but `get`
+prints a value. Tests run against a stub `gcloud` that keeps state, under `task test:scripts`; what
+they cannot show is that real Secret Manager agrees with the stub's JSON shapes.

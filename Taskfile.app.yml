@@ -157,6 +157,10 @@ vars:
   CLEANUP_DOCKER_CACHE_HOURS: '{{.CLEANUP_DOCKER_CACHE_HOURS | default "168"}}'
   CLEANUP_ON_FAILURE: '{{.CLEANUP_ON_FAILURE | default "fail"}}'
   CLEANUP_DRY_RUN: '{{.CLEANUP_DRY_RUN | default ""}}'
+  # The one Secret Manager secret an application keeps its secrets in (ADR-091), and the file
+  # inside the container it is mounted at. `deploy:cloudrun` and `zen:secrets:*` read the same
+  # names, so changing one without the other is not possible from here.
+  ZEN_SECRETS_NAME: '{{.ZEN_SECRETS_NAME | default "ZEN_SECRETS"}}'
   # What `deploy:pin` protects. Empty is refused: it will not guess which image to tag.
   PIN_IMAGE: '{{.PIN_IMAGE | default ""}}'
   PIN_HOLD: '{{.PIN_HOLD | default ""}}'
@@ -1665,3 +1669,148 @@ tasks:
           --docker-cache-hours "{{.CLEANUP_DOCKER_CACHE_HOURS}}" \
           --revisions "{{.CLEANUP_REVISIONS}}" --registry "{{.CLEANUP_REGISTRY}}" \
           --docker "{{.CLEANUP_DOCKER}}" --on-failure "{{.CLEANUP_ON_FAILURE}}"
+
+  secrets:bundle:
+    desc: Build the application's one Secret Manager secret from its existing per-key secrets, once
+    silent: true
+    summary: |
+      Creates ZEN_SECRETS_NAME (default ZEN_SECRETS) as one secret holding a Java properties file,
+      from the per-key secrets an earlier deploy bound one by one. Secret Manager bills per active
+      secret VERSION, so nine secrets cost nine times what one does (ADR-091). Run it ONCE, during
+      the move from per-key secrets, and then deploy: `deploy:cloudrun` mounts the file at
+      /work/config/application.properties, where Quarkus reads it without a code change.
+
+        task zen:secrets:bundle                      # the seven keys an application needs, plus
+                                                     # the APP_DB_USERNAME/APP_DB_PASSWORD pair
+                                                     # when both exist
+        task zen:secrets:bundle FROM="A B C"         # exactly these keys, each a secret of that name
+
+      It refuses if the bundle already exists, and creates nothing if any source secret is missing.
+      It deletes nothing: the per-key secrets stay until the deploy is verified, and are then
+      removed by hand (deploy:cloudrun's summary, "1-move. MOVING AN EXISTING DEPLOYMENT FROM
+      ONE-SECRET-PER-KEY"). A value with a
+      newline, or containing `${`, is refused by name, never printed.
+
+      Needs GCP_PROJECT. Implementation: `scripts/zen-secrets.py`, covered by `task test:scripts`.
+    cmds:
+      - |
+        set -eu
+        if [ -z "{{.GCP_PROJECT}}" ]; then
+          echo "GCP_PROJECT is not set; zen:secrets:bundle will not guess which project to write to." >&2
+          exit 1
+        fi
+        case "{{.GCP_PROJECT}}" in
+          CHANGEME*)
+            echo "GCP_PROJECT is the placeholder '{{.GCP_PROJECT}}'; set it to the real project id." >&2
+            exit 1 ;;
+        esac
+        # FROM is split into words on purpose, so it is held to key-name characters first: the
+        # script validates each name too, but this is a shell word list before it is an argv.
+        case "{{.FROM}}" in
+          *[!A-Za-z0-9_.\ ]*)
+            echo "FROM may hold only key names separated by spaces." >&2
+            exit 1 ;;
+        esac
+        # shellcheck disable=SC2086
+        exec python3 "{{.JZEN_DIR}}/scripts/zen-secrets.py" bundle \
+          --project="{{.GCP_PROJECT}}" --secret="{{.ZEN_SECRETS_NAME}}" {{.FROM}}
+
+  secrets:set:
+    desc: Set one key in the application's secret, from stdin, leaving exactly one version
+    silent: true
+    summary: |
+      Stores one value in the bundle (ZEN_SECRETS_NAME, default ZEN_SECRETS). The value is read from
+      STDIN, so it is never in a shell history or a process listing:
+
+        printf '%s' "$VALUE" | task zen:secrets:set KEY=DB_PASSWORD
+        openssl rand -base64 32 | task zen:secrets:set KEY=ZEN_JOBS_TRIGGER_TOKEN
+
+      One trailing newline is dropped. A value with any other newline or control character, or one
+      containing `${`, is refused (ADR-091). Creates the secret if there is none.
+
+      WHY IT DESTROYS. Changing one value adds a new version of the whole bundle, and every older
+      enabled version keeps billing. This adds the new version first, then destroys the older ones,
+      so a failure in between leaves the old value serving and exits non-zero naming the versions
+      still alive. A destroyed version cannot be read again: a value you may want back is kept
+      outside Secret Manager before it is replaced.
+
+      The running service reads the file at start, so a new value reaches it at the next deploy or
+      the next instance start, not at once.
+
+      Needs GCP_PROJECT and KEY. Implementation: `scripts/zen-secrets.py`.
+    cmds:
+      - |
+        set -eu
+        for pair in "GCP_PROJECT={{.GCP_PROJECT}}" "KEY={{.KEY}}"; do
+          if [ -z "${pair#*=}" ]; then
+            echo "${pair%%=*} is not set; zen:secrets:set will not guess." >&2
+            exit 1
+          fi
+        done
+        case "{{.GCP_PROJECT}}" in
+          CHANGEME*)
+            echo "GCP_PROJECT is the placeholder '{{.GCP_PROJECT}}'; set it to the real project id." >&2
+            exit 1 ;;
+        esac
+        exec python3 "{{.JZEN_DIR}}/scripts/zen-secrets.py" set "{{.KEY}}" \
+          --project="{{.GCP_PROJECT}}" --secret="{{.ZEN_SECRETS_NAME}}"
+
+  secrets:check:
+    desc: Fail, naming the keys, unless the application's secret holds every required key
+    silent: true
+    summary: |
+      Reads the bundle and fails with the NAMES of the required keys it lacks, never a value. A
+      per-key secret used to make `--set-secrets` refuse a missing secret at deploy time; a missing
+      key in a file would surface only at boot, or silently where a default exists, so
+      `deploy:cloudrun` runs this first, before building or migrating anything.
+
+      Required: SUPABASE_KEY DB_URL DB_USERNAME DB_PASSWORD SMTP_USERNAME SMTP_PASSWORD
+      ZEN_JOBS_TRIGGER_TOKEN. APP_DB_USERNAME and APP_DB_PASSWORD are optional but all-or-nothing:
+      one without the other would serve with one role's name and the other's password. An
+      application with different needs calls the script directly with `--require=A,B` and
+      `--together=C,D`.
+
+      Needs GCP_PROJECT. Implementation: `scripts/zen-secrets.py`.
+    cmds:
+      - |
+        set -eu
+        if [ -z "{{.GCP_PROJECT}}" ]; then
+          echo "GCP_PROJECT is not set; zen:secrets:check will not guess which project to read." >&2
+          exit 1
+        fi
+        case "{{.GCP_PROJECT}}" in
+          CHANGEME*)
+            echo "GCP_PROJECT is the placeholder '{{.GCP_PROJECT}}'; set it to the real project id." >&2
+            exit 1 ;;
+        esac
+        exec python3 "{{.JZEN_DIR}}/scripts/zen-secrets.py" check \
+          --project="{{.GCP_PROJECT}}" --secret="{{.ZEN_SECRETS_NAME}}"
+
+  secrets:get:
+    desc: Print one value from the application's secret (for a script; the only command that prints one)
+    silent: true
+    summary: |
+      Prints the value of KEY, with no trailing newline, and nothing else. For a script that must
+      hand a secret to something else, as the scheduler's header does:
+
+        --headers="X-Zen-Job-Token=$(task zen:secrets:get KEY=ZEN_JOBS_TRIGGER_TOKEN)"
+
+      A missing key fails and names it. Do not run it where the output is logged.
+
+      Needs GCP_PROJECT and KEY. Implementation: `scripts/zen-secrets.py`.
+    cmds:
+      - |
+        set -eu
+        for pair in "GCP_PROJECT={{.GCP_PROJECT}}" "KEY={{.KEY}}"; do
+          if [ -z "${pair#*=}" ]; then
+            echo "${pair%%=*} is not set; zen:secrets:get will not guess." >&2
+            exit 1
+          fi
+        done
+        case "{{.GCP_PROJECT}}" in
+          CHANGEME*)
+            echo "GCP_PROJECT is the placeholder '{{.GCP_PROJECT}}'; set it to the real project id." >&2
+            exit 1 ;;
+        esac
+        exec python3 "{{.JZEN_DIR}}/scripts/zen-secrets.py" get "{{.KEY}}" \
+          --project="{{.GCP_PROJECT}}" --secret="{{.ZEN_SECRETS_NAME}}"

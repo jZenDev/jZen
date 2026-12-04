@@ -1013,13 +1013,14 @@ tasks:
         set -e
         # The host's own platform, because the widget tests compile with ZEN_PLATFORM set and
         # the honest value is the machine they run on. Windows is recognised rather than folded
-        # into linux (ADR-045): git-bash reports MINGW*, and calling it Linux would compile the
+        # into linux (ADR-045): git-bash reports MINGW* (and a
+        # newer Windows runner image Windows_NT), and calling it Linux would compile the
         # wrong branch of every zenIsDesktop/zenIsWindows constant on the one host that can
         # actually check them.
         case "$(uname -s)" in
           Darwin)                 host_platform=macos ;;
           Linux)                  host_platform=linux ;;
-          MINGW*|MSYS*|CYGWIN*)   host_platform=windows ;;
+          MINGW*|MSYS*|CYGWIN*|Windows_NT) host_platform=windows ;;
           *)                      host_platform=linux ;;
         esac
         found=0
@@ -1067,13 +1068,14 @@ tasks:
         set -e
         # The host's own platform, because the widget tests compile with ZEN_PLATFORM set and
         # the honest value is the machine they run on. Windows is recognised rather than folded
-        # into linux (ADR-045): git-bash reports MINGW*, and calling it Linux would compile the
+        # into linux (ADR-045): git-bash reports MINGW* (and a
+        # newer Windows runner image Windows_NT), and calling it Linux would compile the
         # wrong branch of every zenIsDesktop/zenIsWindows constant on the one host that can
         # actually check them.
         case "$(uname -s)" in
           Darwin)                 host_platform=macos ;;
           Linux)                  host_platform=linux ;;
-          MINGW*|MSYS*|CYGWIN*)   host_platform=windows ;;
+          MINGW*|MSYS*|CYGWIN*|Windows_NT) host_platform=windows ;;
           *)                      host_platform=linux ;;
         esac
         found=0

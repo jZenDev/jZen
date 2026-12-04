@@ -15,6 +15,100 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-091 — An application keeps its secrets in one Secret Manager secret, a properties file
+
+**Date:** 2026-12-04. **Status:** proposed, until the user accepts it. **Refines:** ADR-031,
+ADR-038, issue #90's per-key secret list.
+
+### Context
+
+Secret Manager is billed per active secret *version*, at about PLN 0.205 per version per month, and
+it was 88% of the shared billing account's November 2026 cost (PLN 9.02 of 10.22). `deploy:cloudrun`
+bound one secret per environment variable, so `jzen-prod` held nine.
+
+### Decision
+
+- **One secret per application, `ZEN_SECRETS` by default (`ZEN_SECRETS_NAME`)**, holding a Java
+  properties file: `SUPABASE_KEY`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SMTP_USERNAME`,
+  `SMTP_PASSWORD`, `ZEN_JOBS_TRIGGER_TOKEN`, and optionally `APP_DB_USERNAME`/`APP_DB_PASSWORD`.
+- **It is mounted at `/work/config/application.properties`** (the native image's `WORKDIR`) on the
+  migration job and the service, in one `--set-secrets` flag. Quarkus loads
+  `$PWD/config/application.properties` at runtime by itself, at ordinal 260: above the jar's
+  `application.properties` (250), below environment variables (300). The `${DB_PASSWORD}`-style
+  references in `application.properties` resolve against it, so nothing in the application changes
+  and the public literals passed with `--set-env-vars` still win.
+- **The mechanism is shared tasks**, `zen:secrets:bundle|set|check|get` in `Taskfile.app.yml`, over
+  `scripts/zen-secrets.py` (stdlib only, ADR-032), so an application with its own deploy reuses it.
+  Only `get` prints a value; every other path names keys.
+- **Fail closed before anything runs.** `deploy:cloudrun` runs `check` first, before the build, and
+  stops naming the missing required keys. A per-key `--set-secrets` used to refuse a missing secret;
+  a missing key in a file would surface only at boot, or silently where a default exists.
+  `APP_DB_USERNAME` and `APP_DB_PASSWORD` are present together or not at all. "Database privilege
+  split ON/OFF" is decided by whether both are in the bundle (`has`, which exits 2 when the bundle
+  cannot be read, so that is never taken for OFF).
+- **The migration job must not serve as `APP_DB_*`, and it is given references, not empty values.**
+  With one shared file the job could read `APP_DB_*`, and the datasource
+  (`${APP_DB_USERNAME:${DB_USERNAME}}`) would pick the role that cannot do DDL. Today the job
+  migrates on Flyway's own datasource (`quarkus.flyway.*` = `DB_*`; `MigrateOnlyRunner` never opens
+  the application datasource), so this is defence-in-depth, not a fix for a live fault. The job
+  sets `APP_DB_USERNAME=${DB_USERNAME}` and `APP_DB_PASSWORD=${DB_PASSWORD}` as `--set-env-vars`
+  literals. They are not secrets: each is the name of a key in the file, expanded by Quarkus.
+  Flyway's own username and password are `DB_*` regardless.
+- **Rotation destroys.** Changing one value adds a new version of the whole bundle, and every older
+  enabled version keeps billing. `set` adds the new version first, then destroys the older ones; a
+  failed destroy exits non-zero naming the versions still alive. Properties escaping: `\` is
+  doubled; a value with a newline or another control character, or containing `${` (which Quarkus
+  would expand), is refused rather than stored in a format only the script can read back.
+- **Moving an existing deployment is one deploy**, because `--set-secrets` replaces the whole list.
+  The migration job runs first and is the canary: if it cannot boot on the file nothing is deployed
+  and the previous revision keeps serving on the per-key secrets. The per-key secrets are deleted by
+  hand afterwards (the summary's "1-move"); a rollback onto a pre-switch revision then fails at
+  boot, so the move rolls forward.
+- **`destroy:cloudrun`** takes `ZEN_SECRETS` away with the project delete, and takes the Supabase
+  project ref from the operator's `SUPABASE_URL` (or `SUPABASE_REF`), refusing before it deletes
+  anything if neither is set. It used to read `SUPABASE_URL` from a secret that has not existed since
+  issue #90.
+
+### What this supersedes, and why
+
+- **"`--set-secrets` ... fails the deploy if any is absent"** (`deploy:cloudrun`'s one-time setup,
+  step 1, and the nine-secret list in issue #90) → **replaced.** *Why:* nine bindings were nine
+  billed versions. The absence check moves into `check`, which is stricter: it covers keys, and runs
+  before the build.
+- **"The APP_DB_* pair is appended ... for the service only; the migration job deliberately runs
+  without it"** (`deploy:cloudrun`, ADR-031's cutover) → **changed.** *Why:* the job can no longer
+  *lack* the keys, since it shares the file; it is made to resolve them to `DB_*` instead.
+- **Issue #317, trap 1: "the job gets `APP_DB_USERNAME=` and `APP_DB_PASSWORD=` (empty) ... SmallRye
+  treats an empty value as missing, so the fallback to `DB_*` applies"** → **reversed.** *Why:*
+  measured against the real `application.properties` with SmallRye 3.17.2. An empty value is missing
+  when a property is *read* (`getValue` throws, an `Optional` is empty), but not inside
+  `${A:default}`: an empty `A` wins, the default is never consulted, and
+  `quarkus.datasource.username` resolves to `""`: no role at all. Self-references resolve to `DB_*`.
+  The issue's other three traps stand.
+
+### Consequence
+
+`jzen-prod` goes from nine versions to one (about PLN 1.6 a month), and an application that has
+its own deploy gets the same mechanism by including `Taskfile.app.yml`.
+
+The migration job, which runs before the service is deployed, proves the file mount and `DB_*`
+resolution: a job that cannot read the file or finds no `DB_*` fails and nothing ships. It does
+**not** prove the `APP_DB_*` references survive Cloud Run, because it never opens the application
+datasource. `SecretBundleConfigTest` is the evidence that they resolve to `DB_*`.
+
+Verified: `task test:scripts` (the new `test_zen_secrets.py` runs against a stub `gcloud` with state:
+escaping round-trip, missing keys named without values, `set` leaving exactly one enabled version,
+no value in any output or argument list); `SecretBundleConfigTest`, a plain JUnit test over the real
+`application.properties` with profile `prod`, pins the ordinal-260 file supplying `DB_*` and
+`APP_DB_*`, the service resolving to `APP_DB_*`, an empty override *not* falling back, the job's
+self-reference falling back, Flyway always on `DB_*`, and an environment value beating the file;
+the full `task test:apps:server`. **Not verified:** anything against real Secret Manager or Cloud Run
+(no GCP command was run), that Cloud Run passes `${DB_USERNAME}` through unchanged (nothing
+exercises it) and mounts a single secret as a file at that path, and the operator's live move, after which
+`gcloud secrets list --project=jzen-prod` should return one secret.
+
+---
+
 ## ADR-090 — CloudKit is created only after the app's own signature says it may be
 
 **Date:** 2026-11-28. **Status:** proposed, until the user accepts it. **Refines:** ADR-065, ADR-079.

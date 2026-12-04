@@ -91,6 +91,14 @@ class LocalApplicationTaskfile(unittest.TestCase):
         self.assertEqual(len(calls), 1, calls)
         self.assertTrue(calls[0].startswith("flutter build windows"))
 
+    def test_windows_nt_is_a_windows_host(self) -> None:
+        # GitHub's windows-2025-vs2026 image 20261129 reports `uname -s` as Windows_NT rather
+        # than git-bash's MINGW*. Unrecognised, the host fell to "unknown": the Windows runner
+        # was skipped and Android, which a Windows host deliberately skips, was built instead.
+        calls = self.builds("Windows_NT")
+        self.assertEqual(len(calls), 1, calls)
+        self.assertTrue(calls[0].startswith("flutter build windows"))
+
     def test_the_five_targets_are_covered_across_hosts(self) -> None:
         seen = set()
         for host in ("Darwin", "Linux", "MINGW64_NT-10.0"):

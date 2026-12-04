@@ -836,7 +836,8 @@ tasks:
 
       The Flutter suites compile with ZEN_ENV and ZEN_PLATFORM defines because client config is
       compile-time (ADR-007) and framework widgets assert ZEN_PLATFORM is set. ZEN_PLATFORM is the
-      HOST's platform, including Windows, which git-bash reports as MINGW* — calling that host
+      HOST's platform, including Windows, which git-bash reports as MINGW* (a newer
+      runner image: Windows_NT) — calling that host
       Linux would compile the wrong branch of every zenIsDesktop constant on the one machine able
       to check them (ADR-045).
     cmds:
@@ -855,7 +856,7 @@ tasks:
         case "$(uname -s)" in
           Darwin)                 host_platform=macos ;;
           Linux)                  host_platform=linux ;;
-          MINGW*|MSYS*|CYGWIN*)   host_platform=windows ;;
+          MINGW*|MSYS*|CYGWIN*|Windows_NT) host_platform=windows ;;
           *)                      host_platform=linux ;;
         esac
         cd "{{.ROOT_DIR}}"
@@ -961,7 +962,7 @@ tasks:
         case "$(uname -s)" in
           Darwin)                 HOST=macos ;;
           Linux)                  HOST=linux ;;
-          MINGW*|MSYS*|CYGWIN*)   HOST=windows ;;
+          MINGW*|MSYS*|CYGWIN*|Windows_NT) HOST=windows ;;
           *)                      HOST=unknown ;;
         esac
 
@@ -1083,7 +1084,7 @@ tasks:
         case "$(uname -s)" in
           Darwin)                 HOST=macos ;;
           Linux)                  HOST=linux ;;
-          MINGW*|MSYS*|CYGWIN*)   HOST=windows ;;
+          MINGW*|MSYS*|CYGWIN*|Windows_NT) HOST=windows ;;
           *)                      HOST=unknown ;;
         esac
 

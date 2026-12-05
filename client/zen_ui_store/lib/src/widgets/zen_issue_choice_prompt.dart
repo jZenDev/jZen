@@ -26,7 +26,10 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
     // from the window and a sheet from the safe area, so only the constraint is what is left.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final room = constraints.hasBoundedHeight ? constraints.maxHeight : double.infinity;
+        // Every presentation bounds the height; a prompt with a scroll view and a `Flexible`
+        // could not be laid out without one.
+        assert(constraints.hasBoundedHeight, 'the choice prompt needs a bounded height');
+        final room = constraints.maxHeight;
         return room < _compactBelow ? _compact(context) : _tall(context, room);
       },
     );
@@ -39,10 +42,11 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
   /// the question and buttons in sight while only the candidates scroll.
   static const double _compactBelow = 480;
 
-  /// The question once, as the visible heading; the radio group carries the same words as its
-  /// name, so a screen reader must not meet them here as well.
+  /// The question as the visible heading. The radio group carries the same words as its name,
+  /// so callers keep this out of the semantics tree — the scroll view around it too, which
+  /// would otherwise reach a screen reader as an empty, unnamed scrollable.
   Widget _question(BuildContext context) =>
-      ExcludeSemantics(child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium));
+      Text(widget.title, style: Theme.of(context).textTheme.titleMedium);
 
   Widget _candidates() => ZenRadioGroup<String>(
     label: widget.title,
@@ -70,12 +74,15 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
 
   /// Everything scrolls together, so the whole question can be read and every candidate and
   /// both buttons can be brought into view however little height there is.
+  ///
+  /// On a landscape iPhone the sheet spans the full width, so the notch and the home indicator
+  /// are cleared here, with the sides and bottom of the safe area added to the margin.
   Widget _compact(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(16) + MediaQuery.paddingOf(context).copyWith(top: 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _question(context),
+        ExcludeSemantics(child: _question(context)),
         const SizedBox(height: 12),
         _candidates(),
         const SizedBox(height: 16),
@@ -93,9 +100,11 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
         // Outside the candidates' scroll view, so the question stays while they scroll. A long
         // question at a large text scale would push the buttons off the prompt, so past a
         // quarter of its height the question scrolls by itself.
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: room.isFinite ? room / 4 : double.infinity),
-          child: SingleChildScrollView(primary: false, child: _question(context)),
+        ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: room / 4),
+            child: SingleChildScrollView(primary: false, child: _question(context)),
+          ),
         ),
         const SizedBox(height: 12),
         Flexible(child: SingleChildScrollView(child: _candidates())),

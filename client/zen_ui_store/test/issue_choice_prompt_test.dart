@@ -12,30 +12,35 @@ import 'support/conflict_fixture.dart';
 void main() {
   const question = 'Move to account';
 
-  Widget screen({String label = question, int candidates = 2}) => conflictApp(
-    home: ZenIssueScreen(
-      issue: ZenIssue(
-        id: 'ask',
-        title: 'Record has no account',
-        description: 'Its account was deleted elsewhere.',
-        actions: [
-          ZenIssueAction.choose(
-            label: label,
-            choices: [for (var i = 1; i <= candidates; i++) ('$i', 'Account $i')],
-            run: (_) async => const ZenResult.ok(null),
+  Widget screen({String label = question, int candidates = 2, void Function(String id)? onRun}) =>
+      conflictApp(
+        home: ZenIssueScreen(
+          issue: ZenIssue(
+            id: 'ask',
+            title: 'Record has no account',
+            description: 'Its account was deleted elsewhere.',
+            actions: [
+              ZenIssueAction.choose(
+                label: label,
+                choices: [for (var i = 1; i <= candidates; i++) ('$i', 'Account $i')],
+                run: (id) async {
+                  onRun?.call(id);
+                  return const ZenResult.ok(null);
+                },
+              ),
+            ],
           ),
-        ],
-      ),
-      onDone: () {},
-    ),
-  );
+          onDone: () {},
+        ),
+      );
 
   Future<void> openPrompt(
     WidgetTester tester, {
     String label = question,
     int candidates = 2,
+    void Function(String id)? onRun,
   }) async {
-    await tester.pumpWidget(screen(label: label, candidates: candidates));
+    await tester.pumpWidget(screen(label: label, candidates: candidates, onRun: onRun));
     // On a narrow screen at a large text scale the action's button starts below the fold.
     await tester.scrollUntilVisible(find.text(label), 100);
     await tester.ensureVisible(find.text(label));
@@ -71,6 +76,22 @@ void main() {
 
     visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
     return saying;
+  }
+
+  /// How many scrollables a screen reader meets in the whole tree.
+  int scrollablesHeard(WidgetTester tester) {
+    var count = 0;
+    bool visit(SemanticsNode node) {
+      if (!node.isMergedIntoParent &&
+          node.getSemanticsData().flagsCollection.hasImplicitScrolling) {
+        count++;
+      }
+      node.visitChildren(visit);
+      return true;
+    }
+
+    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+    return count;
   }
 
   testWidgets('the question is visible exactly once inside the prompt', (tester) async {
@@ -136,6 +157,36 @@ void main() {
     expect(position.pixels, position.maxScrollExtent);
   });
 
+  testWidgets('a long question that scrolls by itself is not a scrollable of its own to a '
+      'screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    phone(tester, const Size(320, 640), textScale: 2);
+    await openPrompt(tester, label: 'Move every record of this deleted account to another one');
+
+    // Only the candidates' scroll view is announced; the question's is excluded with its text.
+    expect(scrollablesHeard(tester), 1);
+    handle.dispose();
+  });
+
+  testWidgets('on a short screen the prompt is one scrollable to a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    phone(tester, const Size(568, 320), textScale: 2);
+    await openPrompt(tester);
+
+    expect(scrollablesHeard(tester), 1);
+    handle.dispose();
+  });
+
+  testWidgets('on a short screen the prompt keeps clear of a notch at its sides', (tester) async {
+    phone(tester, const Size(844, 390));
+    tester.view.padding = const FakeViewPadding(left: 47, right: 47);
+    addTearDown(tester.view.resetPadding);
+    await openPrompt(tester);
+
+    expect(tester.getTopLeft(inPrompt(find.text(question))).dx, greaterThanOrEqualTo(47 + 16));
+    expect(tester.getTopRight(inPrompt(find.text('Continue'))).dx, lessThanOrEqualTo(844 - 47));
+  });
+
   testWidgets('a screen reader hears the question once, as the radio group name', (tester) async {
     final handle = tester.ensureSemantics();
     await openPrompt(tester);
@@ -171,34 +222,7 @@ void main() {
             final handle = tester.ensureSemantics();
             phone(tester, size, textScale: scale);
             String? run;
-            await tester.pumpWidget(
-              conflictApp(
-                home: ZenIssueScreen(
-                  issue: ZenIssue(
-                    id: 'ask',
-                    title: 'Record has no account',
-                    description: 'Its account was deleted elsewhere.',
-                    actions: [
-                      ZenIssueAction.choose(
-                        label: label,
-                        choices: [for (var i = 1; i <= 3; i++) ('$i', 'Account $i')],
-                        run: (id) async {
-                          run = id;
-                          return const ZenResult.ok(null);
-                        },
-                      ),
-                    ],
-                  ),
-                  onDone: () {},
-                ),
-              ),
-            );
-            await tester.scrollUntilVisible(find.text(label), 100);
-            await tester.ensureVisible(find.text(label));
-            await tester.pumpAndSettle();
-            await tester.tap(find.text(label));
-            await tester.pumpAndSettle();
-            expect(find.byType(ZenIssueChoicePrompt), findsOne);
+            await openPrompt(tester, label: label, candidates: 3, onRun: (id) => run = id);
 
             // The whole question can be read: its start sits in the prompt's viewport, and
             // scrolling brings its end in as well.

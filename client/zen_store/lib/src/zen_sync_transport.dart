@@ -56,6 +56,12 @@ enum ZenSyncIssue {
   /// iCloud Keychain is off or was reset, so the encrypted records cannot be read here.
   keychainUnavailable,
 
+  /// This device's Keychain could not be read or written, so the record-name key is missing and
+  /// nothing can be named in iCloud. Usually the device has not been unlocked since it started, and
+  /// unlocking it and opening the app again ends it. It is not [keychainUnavailable], which is
+  /// iCloud Keychain being off or reset: that is a setting the person turns on, and this is not.
+  keychainUnreadable,
+
   /// The device's iCloud account changed. Sync stops rather than send one person's data into
   /// another person's account.
   accountChanged,

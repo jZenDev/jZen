@@ -30,12 +30,22 @@ void main() {
     expect(reported.difference(names), isEmpty);
   });
 
-  test('the issue a Keychain failure is reported as is a ZenSyncIssue', () {
+  test('the issues a Keychain failure is reported as are ZenSyncIssue names', () {
     final source = File('darwin/zen_store_cloudkit/Sources/ZenRecordNames/ZenRecordNames.swift')
         .readAsStringSync();
-    final match = RegExp(r'var syncIssue: String \{ "(\w+)" \}').firstMatch(source);
+    final body = RegExp(r'var syncIssue: String \{([^}]*\{[^}]*\}[^}]*)\}').firstMatch(source);
+    expect(body, isNotNull);
+    final issues = RegExp(r'"(\w+)"').allMatches(body!.group(1)!).map((m) => m.group(1)!).toSet();
 
-    expect(match, isNotNull);
-    expect(ZenSyncIssue.values.asNameMap()[match!.group(1)], ZenSyncIssue.keychainUnavailable);
+    expect(issues, containsAll(['keychainUnreadable', 'other']));
+    expect(issues.difference(names), isEmpty);
+  });
+
+  test('the bridge reports a Keychain failure by the issue the error names', () {
+    // The bridge links Flutter and no test drives it, so its use of `syncIssue` is read from source.
+    final bridge = File('darwin/zen_store_cloudkit/Sources/zen_store_cloudkit/ZenCloudKitBridge.swift')
+        .readAsStringSync();
+
+    expect(bridge, contains('ZenRecordNamesError)?.syncIssue'));
   });
 }

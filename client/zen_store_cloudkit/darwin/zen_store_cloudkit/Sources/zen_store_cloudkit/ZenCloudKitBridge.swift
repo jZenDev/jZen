@@ -75,6 +75,7 @@ final class ZenCloudKitBridge: CKSyncEngineDelegate, @unchecked Sendable {
       names = try ZenRecordNames(key: ZenRecordNames.loadKey(account: containerId ?? "default"))
     } catch {
       // Without the key no record can be named, and a plain name must never be the fallback.
+      // Any other error than the Keychain's is a fault we did not foresee, so it stays "other".
       await status(
         "unavailable", issue: (error as? ZenRecordNamesError)?.syncIssue ?? "other",
         message: error.localizedDescription)

@@ -27,6 +27,7 @@ class ZenSyncStatusBanner extends StatelessWidget {
       final text = switch (status.issue) {
         ZenSyncIssue.noAccount => messages.syncNoAccount,
         ZenSyncIssue.keychainUnavailable => messages.syncKeychainUnavailable,
+        ZenSyncIssue.keychainUnreadable => messages.syncKeychainUnreadable,
         ZenSyncIssue.accountChanged => messages.syncAccountChanged,
         ZenSyncIssue.cloudDataDeleted => messages.syncCloudDataDeleted,
         ZenSyncIssue.quotaExceeded => messages.syncQuotaExceeded,

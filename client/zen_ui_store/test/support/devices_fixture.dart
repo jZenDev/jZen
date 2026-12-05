@@ -25,18 +25,28 @@ final class DevicesFixture {
 
   /// File I/O never completes under a widget test's fake clock, so callers run this inside
   /// `tester.runAsync`.
-  static Future<DevicesFixture> create(List<String> deviceNames, {bool offline = false}) async {
+  ///
+  /// Stores are looked up by [keys], which default to [deviceNames]. Two devices a person named
+  /// alike need distinct keys: `create(['iPhone', 'iPhone'], keys: ['phone A', 'phone B'])`.
+  static Future<DevicesFixture> create(
+    List<String> deviceNames, {
+    bool offline = false,
+    List<String>? keys,
+  }) async {
+    keys ??= deviceNames;
+    assert(keys.length == deviceNames.length && keys.toSet().length == keys.length);
     final root = await Directory.systemTemp.createTemp('zen_ui_store_devices');
     final stores = <String, ZenStore>{};
     final clouds = <ZenFolderCloud>[];
-    for (final name in deviceNames) {
+    for (final (index, name) in deviceNames.indexed) {
+      final key = keys[index];
       final store = (await ZenStore.open(
-        Directory('${root.path}/${name.replaceAll(' ', '_')}'),
+        Directory('${root.path}/${key.replaceAll(' ', '_')}'),
         deviceName: name,
         key: List.filled(32, 3),
-        now: () => DateTime.utc(2026, 10, 1, 9 + deviceNames.indexOf(name)).millisecondsSinceEpoch,
+        now: () => DateTime.utc(2026, 10, 1, 9 + index).millisecondsSinceEpoch,
       )).dataOrNull!;
-      stores[name] = store;
+      stores[key] = store;
       if (!offline) clouds.add(await _start(root, store));
     }
     return DevicesFixture._(root, stores, clouds, offline);

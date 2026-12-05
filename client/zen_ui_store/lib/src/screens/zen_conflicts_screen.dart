@@ -8,6 +8,7 @@ import 'package:zen_ui_widgets/zen_ui_widgets.dart';
 import '../l10n/generated/store_localizations.dart';
 import '../state/zen_conflict_source.dart';
 import '../state/zen_conflict_sweep.dart';
+import '../state/zen_device_labels.dart';
 import '../state/zen_issue_source.dart';
 import 'zen_conflict_bulk_screen.dart';
 import 'zen_conflict_resolve_screen.dart';
@@ -71,16 +72,19 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
 
   /// The devices a conflict is between, each once, saying how many versions it has when that is
   /// more than one.
-  String _devices(ZenConflictView conflict, StoreLocalizations messages) {
+  String _devices(ZenConflictView conflict, ZenDeviceLabels labels, StoreLocalizations messages) {
     final byDevice = <String, List<ZenConflictSideView>>{};
     for (final side in conflict.sides) {
       (byDevice[side.device] ??= []).add(side);
     }
     return [
-      for (final sides in byDevice.values)
+      for (final MapEntry(key: device, value: sides) in byDevice.entries)
         sides.length == 1
-            ? sides.first.deviceName
-            : messages.deviceWithVersions(sides.first.deviceName, sides.length),
+            ? labels.label(device, messages, fallbackName: sides.first.deviceName)
+            : messages.deviceWithVersions(
+                labels.label(device, messages, fallbackName: sides.first.deviceName),
+                sides.length,
+              ),
     ].join(' · ');
   }
 
@@ -100,6 +104,7 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
     }
     final issues = [for (final source in widget.issues) ...source.issues()];
     final sweeps = ZenConflictSweep.of(conflicts, thisDevice: widget.store.deviceId);
+    final labels = ZenDeviceLabels.of(conflicts);
     return ZenPageScaffold(
       title: messages.conflictsTitle,
       body: ListView(
@@ -128,7 +133,11 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
           // Many records two devices disagree on, settled with one choice instead of one tap each.
           for (final sweep in sweeps)
             ZenListRow(
-              title: messages.bulkRowTitle(sweep.included.length, sweep.first.$2, sweep.second.$2),
+              title: messages.bulkRowTitle(
+                sweep.included.length,
+                sweep.labels.label(sweep.first, messages),
+                sweep.labels.label(sweep.second, messages),
+              ),
               subtitle: messages.bulkRowSubtitle,
               onTap: () => showZenDetail<void>(
                 context,
@@ -141,11 +150,13 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
           for (final conflict in conflicts)
             ZenListRow(
               title: conflict.title ?? messages.deletedTitle,
-              subtitle: _devices(conflict, messages),
+              subtitle: _devices(conflict, labels, messages),
               onTap: () => showZenDetail<void>(
                 context,
                 builder: (page) => ZenConflictResolveScreen(
                   conflict: conflict,
+                  deviceLabel: (device) =>
+                      labels.knows(device) ? labels.label(device, messages) : null,
                   onResolved: () => Navigator.of(page).maybePop(),
                 ),
               ),

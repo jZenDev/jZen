@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zen_ui_lock/zen_ui_lock.dart';
 
@@ -27,10 +29,11 @@ final class AppHarness {
     final lock = (await tester.runAsync(
       () => ZenPinLock.load(storage: ZenMemoryLockStorage(), iterations: 1),
     ))!.dataOrNull!;
+    final app = AppHarness._(devices, lock, tester);
     await tester.pumpWidget(DemoLocalApp(session: devices.phone, lock: lock));
     await tester.pumpAndSettle();
-    addTearDown(() async => tester.runAsync(devices.dispose));
-    return AppHarness._(devices, lock, tester);
+    addTearDown(() async => app._whilePumping(devices.dispose));
+    return app;
   }
 
   /// Lets the writes and syncs a tap started finish, then shows the result.
@@ -46,6 +49,39 @@ final class AppHarness {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
       await tester.pump(const Duration(milliseconds: 50));
     }
+  }
+
+  /// Both devices exchange what they hold (`TwoDevices.sync`), as the test's own step.
+  ///
+  /// Not `tester.runAsync(devices.sync)`: a write the app made under the test's fake clock leaves
+  /// the store's write queue ending in a future created in that fake zone, and Dart delivers a
+  /// finished future's listeners on the zone it was created in. A sync run on the real clock alone
+  /// would wait on the fake one for ever. While the phone is the one syncing it has to be pumped
+  /// too, so this alternates real time and pumps, as [settle] does.
+  Future<void> syncDevices() => _whilePumping(devices.sync);
+
+  /// Runs [work] on the test's fake clock and gives it real time and pumps until it finishes.
+  Future<void> _whilePumping(Future<void> Function() work) async {
+    var finished = false;
+    Object? failure;
+    StackTrace? trace;
+    unawaited(
+      work().then<void>(
+        (_) => finished = true,
+        onError: (Object error, StackTrace stack) {
+          failure = error;
+          trace = stack;
+          finished = true;
+        },
+      ),
+    );
+    // Generous, not tuned: a sync is a few file reads and writes; reaching the end is a hang.
+    for (var i = 0; i < 400 && !finished; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    if (!finished) fail('The work did not finish in 10 seconds of real time.');
+    if (failure != null) Error.throwWithStackTrace(failure!, trace!);
   }
 
   Future<void> tapText(String text) => tapFinder(find.text(text));

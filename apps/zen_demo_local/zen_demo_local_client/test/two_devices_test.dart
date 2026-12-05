@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/zen_store.dart';
 
 import 'package:zen_demo_local_client/generated/zen_demo_local/v1/chore.pb.dart';
 
@@ -21,6 +24,49 @@ void main() {
         await devices.sync();
         return chore.id;
       }
+
+      // Every file the shared folder holds and how long it is: a device that sent nothing leaves
+      // this unchanged, whatever the transport lays out inside it.
+      Map<String, int> folderContents() => {
+        for (final entity in Directory('${devices.root.path}/cloud').listSync(recursive: true))
+          if (entity is File) entity.path: entity.lengthSync(),
+      };
+
+      // Lets every microtask and every timer a background sync could hang on run, for real.
+      Future<void> drain() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        }
+      }
+
+      test('a device is offline between syncs: a write reaches no one until it syncs', () async {
+        await devices.sync();
+        final before = folderContents();
+
+        final chore = Chore(id: devices.laptop.newId(), title: 'Water plants');
+        expect((await devices.laptop.chores.save(chore)).isSuccess, isTrue);
+        await drain();
+
+        // Written, waiting to go, and nowhere else: not in the folder, not on the phone, even
+        // after the phone syncs, because there is nothing for it to fetch yet.
+        expect(devices.laptop.store.unsent, isNotEmpty);
+        expect(folderContents(), before);
+        expect(devices.phone.chores.get(chore.id), isNull);
+        await devices.phone.transport!.syncNow();
+        await drain();
+        expect(devices.phone.chores.get(chore.id), isNull);
+        expect(folderContents(), before);
+        expect(devices.laptop.store.unsent, isNotEmpty);
+
+        // The laptop's own sync is what sends it, and the phone's is what fetches it.
+        await devices.laptop.transport!.syncNow();
+        expect(devices.laptop.transport!.status.state, ZenSyncState.upToDate);
+        expect(devices.laptop.store.unsent, isEmpty);
+        expect(folderContents(), isNot(before));
+        expect(devices.phone.chores.get(chore.id), isNull);
+        await devices.phone.transport!.syncNow();
+        expect(devices.phone.chores.get(chore.id)?.title, 'Water plants');
+      });
 
       test('a chore made on one device appears on the other', () async {
         final id = await makeChore();

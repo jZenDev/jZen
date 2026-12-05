@@ -69,7 +69,13 @@ vars:
 
   # Directories scanned by the tasks that walk a tree (l10n, client tests). Space-separated, so an
   # application with two pub workspaces passes both. Defaults to the client tier alone.
-  DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
+  #
+  # The default is `CLIENT_DIR`, but it is applied in each task that reads the var (a task-level
+  # `DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'`), not here, for the reason PROTO_DART_OUT
+  # documents below: written here it would read CLIENT_DIR's DEFAULT, so an application that set
+  # only `CLIENT_DIR: app` had its gates scan `client/` — and passed green over the wrong tree.
+  # Empty here is what lets the task-level default fire; a non-empty one here would shadow it.
+  DART_ROOTS: '{{.DART_ROOTS | default ""}}'
 
   # The exemption list for `verify:widget-files`, relative to ITS OWN root. Empty means none, which
   # is the right default: an exemption is argued in the file, one line each with its reason, and an
@@ -83,8 +89,9 @@ vars:
 
   # The directory holding the application's Quarkus server pom (the module that produces
   # openapi.json and runs in dev mode). Defaults to the server tier; an application that nests the
-  # runnable module deeper (apps/<app>/<app>_server) overrides it on the include.
-  APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
+  # runnable module deeper (apps/<app>/<app>_server) overrides it on the include. Like DART_ROOTS,
+  # the `SERVER_DIR` default is applied in each task that reads it, not in this map.
+  APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default ""}}'
 
   # The Flutter application package that `run:client` boots and `run:dev` points a browser at.
   # Same default shape as build:runners' APP_CLIENT_DIR (`<client>/<app>_client`), built in the
@@ -308,6 +315,8 @@ tasks:
       not a `deps:` of a build task" genuinely cannot hold: the jZen artifacts are unpublished, so
       Maven cannot resolve the application server's own dependency tree until they are in the local
       repository. Everywhere else the rule stands.
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -328,6 +337,8 @@ tasks:
       `flutter pub get` rather than `dart pub get` in every directory named by DART_ROOTS: a
       workspace holding Flutter packages needs the Flutter tool, and gen-l10n needs each package's
       .dart_tool to exist before it can run.
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       - |
         set -eu
@@ -516,6 +527,8 @@ tasks:
       reason (git's output is already ordered and deduplicated). `git ls-files` is one program on
       every host, and an l10n.yaml is tracked source by definition — which also drops the
       .dart_tool/build exclusions, since a gitignored path was never a candidate.
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       - |
         set -e
@@ -555,6 +568,8 @@ tasks:
 
       An application that declares no protos of its own (every one framework-owned — zen_demo's
       case) still runs the phase cleanly; it simply emits nothing new.
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -586,6 +601,8 @@ tasks:
       packages the application's Quarkus module (framework libs installed first) so
       store-schema-directory writes target/openapi/openapi.json. `-DskipTests` — the schema is a
       build output, not a test result.
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -604,6 +621,8 @@ tasks:
     summary: |
       `pnpm run generate:types` in the application's panel. Guarded on the schema existing, so it
       is a no-op for an application with no admin panel or before the server has been packaged.
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -737,6 +756,8 @@ tasks:
       Part of `test:client`, so an application that already runs that gate inherits this one with
       no change of its own. Implementation: `scripts/verify-widget-files.py`, covered by
       `task test:scripts` in the jZen checkout.
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       - |
         set -eu
@@ -784,6 +805,8 @@ tasks:
       Part of `test:client`, so an application that already runs that gate inherits this one with
       no change of its own. Implementation: `scripts/verify-design-imports.py`, covered by
       `task test:scripts` in the jZen checkout.
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       - |
         set -eu
@@ -824,6 +847,8 @@ tasks:
       Part of `test:client`, so an application that already runs that gate inherits this one with
       no change of its own. Implementation: `scripts/verify-save-file-entitlements.py`, covered by
       `task test:scripts` in the jZen checkout.
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       - |
         set -eu
@@ -844,6 +869,8 @@ tasks:
       runner image: Windows_NT) — calling that host
       Linux would compile the wrong branch of every zenIsDesktop constant on the one machine able
       to check them (ADR-045).
+    vars:
+      DART_ROOTS: '{{.DART_ROOTS | default .CLIENT_DIR}}'
     cmds:
       # First, and cheap: a structural rule no test catches, because a file with two widgets passes
       # every suite. See verify:widget-files.
@@ -911,6 +938,7 @@ tasks:
       Set APP_CLIENT_DIR to the Flutter application package (it defaults to the client tier).
       Artifacts are throwaway: this is a compile check, which is why the API URL is a placeholder.
     vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
       APP_CLIENT_DIR: '{{.APP_CLIENT_DIR | default .CLIENT_DIR}}'
       SCHEME: '{{.ZEN_AUTH_REDIRECT_URI | default ""}}'
       # Read, not set: Flutter takes the Android JDK from a machine-wide setting that outranks
@@ -1040,6 +1068,7 @@ tasks:
       Split debug symbols are written under a throwaway temp directory and removed afterward —
       same "artifacts are throwaway, this is a compile check" contract as `build:runners`.
     vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
       APP_CLIENT_DIR: '{{.APP_CLIENT_DIR | default .CLIENT_DIR}}'
       SCHEME: '{{.ZEN_AUTH_REDIRECT_URI | default ""}}'
       FLUTTER_JDK:
@@ -1214,6 +1243,8 @@ tasks:
       the same way run:dev does — the anon key is per-stack, not a constant, so a backend started
       without it 500s every auth call. depends on run:supabase so the stack is up first.
     deps: [run:supabase]
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -1238,6 +1269,8 @@ tasks:
       a browser has no such place: no Keychain/Keystore-held key, no file the person chose to sync
       through, no CloudKit. So the web is not a target it can be made to run on, and the refusal is
       loud rather than a build that boots and cannot store anything.
+    vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
       - |
         set -eu
@@ -1309,6 +1342,7 @@ tasks:
       CloudKit capability, which needs a paid Apple Developer Program membership. DART_DEFINES
       passes the application's own KEY=VALUE pairs.
     vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
       APP_CLIENT_DIR: '{{.APP_CLIENT_DIR | default (printf "%s/%s_client" .CLIENT_DIR .APP_NAME)}}'
       PLATFORM:
         sh: |
@@ -1441,6 +1475,7 @@ tasks:
       from DEVICE (see run:client); an unrecognised device id fails asking for CLIENT_PLATFORM.
     deps: [run:supabase]
     vars:
+      APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
       APP_CLIENT_DIR: '{{.APP_CLIENT_DIR | default (printf "%s/%s_client" .CLIENT_DIR .APP_NAME)}}'
       PLATFORM:
         sh: |

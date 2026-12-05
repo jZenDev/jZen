@@ -155,7 +155,8 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
                 context,
                 builder: (page) => ZenConflictResolveScreen(
                   conflict: conflict,
-                  labels: labels,
+                  deviceLabel: (device) =>
+                      labels.knows(device) ? labels.label(device, messages) : null,
                   onResolved: () => Navigator.of(page).maybePop(),
                 ),
               ),

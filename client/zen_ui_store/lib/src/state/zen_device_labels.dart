@@ -55,7 +55,8 @@ final class ZenDeviceLabels {
   /// What the person reads for [device]: its name, numbered when another device has the same one.
   /// A device the labels were not made for is shown by [fallbackName] alone.
   String label(String device, StoreLocalizations messages, {String? fallbackName}) {
-    final name = _names[device] ?? fallbackName ?? '';
+    assert(_names.containsKey(device) || fallbackName != null, 'No name known for $device.');
+    final name = _names[device] ?? fallbackName!;
     return switch (_numbers[device]) {
       final number? => messages.deviceNumbered(name, number),
       null => name,

@@ -21,15 +21,17 @@ class ZenConflictResolveScreen extends StatefulWidget {
   /// the meantime.
   final VoidCallback onResolved;
 
-  /// How the devices are named across the list this was opened from, so that a device is called
-  /// the same thing here as there. Made from this record alone when null.
-  final ZenDeviceLabels? labels;
+  /// How the list this was opened from names a device (numbered when another has the same name),
+  /// so that a device is called the same thing here as there; null for a device it does not know.
+  /// Devices are named from this record alone when it is null, or when it does not know every
+  /// device of the record.
+  final String? Function(String device)? deviceLabel;
 
   const ZenConflictResolveScreen({
     super.key,
     required this.conflict,
     required this.onResolved,
-    this.labels,
+    this.deviceLabel,
   });
 
   @override
@@ -41,8 +43,6 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
   /// it with what the store holds now.
   late ZenConflictView _conflict = widget.conflict;
 
-  /// The labels of the list, until a redraw brings a device they were not made for.
-  late ZenDeviceLabels _labels = widget.labels ?? ZenDeviceLabels.of([widget.conflict]);
   bool _busy = false;
   bool _failed = false;
   bool _changed = false;
@@ -83,9 +83,6 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
     switch (latest) {
       case ZenSuccess(data: final now?):
         _conflict = now;
-        if (now.sides.any((side) => !_labels.knows(side.device))) {
-          _labels = ZenDeviceLabels.of([now]);
-        }
         _changed = true;
         _redraws++;
       case ZenSuccess():
@@ -101,6 +98,10 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
     final messages = StoreLocalizations.of(context);
     final theme = Theme.of(context);
     final title = _conflict.title ?? messages.deletedTitle;
+    // The list's names, unless a sync brought a device it had not seen: mixing its numbers with
+    // ones made from this record alone could give two devices one name.
+    final listed = [for (final side in _conflict.sides) widget.deviceLabel?.call(side.device)];
+    final own = listed.contains(null) ? ZenDeviceLabels.of([_conflict]) : null;
     final problem = _settled
         ? messages.resolveSettled
         : _changed
@@ -129,11 +130,11 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
             const SizedBox(height: 16),
             ZenButton(label: messages.bulkBack, onPressed: widget.onResolved),
           ] else
-            for (final side in _conflict.sides) ...[
+            for (final (index, side) in _conflict.sides.indexed) ...[
               const SizedBox(height: 16),
               ZenConflictSideCard(
                 side: side,
-                deviceLabel: _labels.label(side.device, messages, fallbackName: side.deviceName),
+                deviceLabel: own?.label(side.device, messages) ?? listed[index],
                 onKeep: _busy ? null : () => _keep(side),
               ),
             ],

@@ -30,6 +30,12 @@ Future<T?> presentMaterialSheet<T>(
 }
 
 /// Cupertino sheet. iOS.
+///
+/// The sheet spans the full width of the window, so on a landscape iPhone the notch sits at one
+/// side and the home indicator at the bottom. The content is kept clear of both with a
+/// [SafeArea] (the surface colour still runs to the edges); the top is left to the sheet, which
+/// positions itself below the status bar. A dialog is not wrapped, because [_dialogInset]
+/// already keeps it away from the window edge.
 Future<T?> presentCupertinoSheet<T>(
   BuildContext context,
   WidgetBuilder builder,
@@ -41,7 +47,9 @@ Future<T?> presentCupertinoSheet<T>(
     // The content's own scrolling is its business: the controller only matters for coupling a
     // scroll view to the drag-to-dismiss gesture, which a caller can do with its own.
     scrollableBuilder: (BuildContext context, ScrollController _) {
-      return _CupertinoSurface(child: Builder(builder: builder));
+      return _CupertinoSurface(
+        child: SafeArea(top: false, child: Builder(builder: builder)),
+      );
     },
   );
 }

@@ -132,4 +132,89 @@ void main() {
 
     expect(tester.getSize(find.byType(BottomSheet)).height, 900);
   });
+
+  // A landscape iPhone: the notch takes 47 px at each side and the home indicator 21 px below.
+  group('on a landscape phone with a notch', () {
+    const Size screen = Size(844, 390);
+    const double side = 47;
+    const double bottom = 21;
+
+    /// Opens [present]ed content that is one button-sized box with a 16 px margin, so its edges
+    /// are what the content itself would draw, and returns that box's rectangle.
+    Future<Rect> openAndMeasure(WidgetTester tester, Presenter present) async {
+      tester.view.physicalSize = screen;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(left: side, right: side, bottom: bottom);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => present(
+                context,
+                (BuildContext context) => const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SizedBox(key: Key('edge'), width: double.infinity, height: 48),
+                  ),
+                ),
+                true,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return tester.getRect(find.byKey(const Key('edge')));
+    }
+
+    testWidgets('a Cupertino sheet keeps its content inside the side insets', (tester) async {
+      final Rect edge = await openAndMeasure(tester, presentCupertinoSheet<Object?>);
+
+      expect(edge.left, greaterThanOrEqualTo(side));
+      expect(edge.right, lessThanOrEqualTo(screen.width - side));
+    });
+
+    testWidgets('a Cupertino sheet keeps its last control above the bottom inset', (tester) async {
+      final Rect edge = await openAndMeasure(tester, presentCupertinoSheet<Object?>);
+
+      expect(edge.bottom, lessThanOrEqualTo(screen.height - bottom));
+    });
+
+    testWidgets('a Cupertino sheet still paints its surface under the notch', (tester) async {
+      await openAndMeasure(tester, presentCupertinoSheet<Object?>);
+
+      final Finder surface = find
+          .ancestor(of: find.byKey(const Key('edge')), matching: find.byType(ColoredBox))
+          .last;
+      expect(tester.getRect(surface).left, 0);
+      expect(tester.getRect(surface).right, screen.width);
+    });
+
+    testWidgets('a Material sheet keeps its content inside the side insets', (tester) async {
+      final Rect edge = await openAndMeasure(tester, presentMaterialSheet<Object?>);
+
+      expect(edge.left, greaterThanOrEqualTo(side));
+      expect(edge.right, lessThanOrEqualTo(screen.width - side));
+    });
+
+    for (final MapEntry<String, Presenter> dialog in <String, Presenter>{
+      'Material dialog': presentMaterialDialog<Object?>,
+      'Cupertino dialog': presentCupertinoDialog<Object?>,
+    }.entries) {
+      testWidgets('a ${dialog.key} is clear of the insets without a safe area of its own', (
+        tester,
+      ) async {
+        final Rect edge = await openAndMeasure(tester, dialog.value);
+
+        expect(edge.left, greaterThanOrEqualTo(side));
+        expect(edge.right, lessThanOrEqualTo(screen.width - side));
+        expect(edge.bottom, lessThanOrEqualTo(screen.height - bottom));
+      });
+    }
+  });
 }

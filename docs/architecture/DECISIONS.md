@@ -15,6 +15,65 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-092 — Devices that share a name are numbered on every conflict screen; "version n of m" counts one device's own versions
+
+**Date:** 2026-12-05. **Status:** proposed, until the user accepts it. **Refines:** ADR-089.
+
+### Context
+
+A person can give two devices the same name, and a device the app names itself after its host
+can collide with another (a simulator and a Mac on one host). ADR-089 told same-named sides apart
+by numbering versions under a *device name*, which is wrong for two reasons. Settling many records
+at once offered two buttons that read alike and kept different data (#310). And on the record
+screen "version 1" meant whichever of the two devices wrote last, so the same label could mean
+different devices on two records.
+
+### Decision
+
+- **Devices that share a name are shown as "Name #n"** on the conflict list, on the settle-many
+  screen (its list row, intro and both buttons) and on the record screen. A name only one device
+  has is shown as it is.
+- **The number is the device's place among those that share its name, by sorted device id,
+  counted across one list of conflicts** (`ZenDeviceLabels`, built once from every conflict the
+  list holds). The list passes the same labels to each record screen it opens, so a device keeps
+  one number on every screen that list opens, and two settle-many choices over different
+  same-named pairs never read alike. A record screen opened without them, or meeting a device
+  they do not know (a sync brought it), names the devices from that record alone, never mixing the
+  two numberings.
+- **"Version n of m" counts only one device's own versions.** It appears when one device has
+  several sides, and no longer groups sides under a name, so same-named devices do not share it.
+- **Numbers can change when the list does:** a new device with the same name, or one pair's
+  conflicts being settled, renumbers the others. A choice made from a screen drawn before such a
+  change is not caught by the label; it is caught by the check that refuses a choice on changed
+  data (ADR-089, `ZenCollection.resolve`'s `expect`), which compares the sides, not what they
+  were called.
+- **No format change.** Labels are derived from what is stored, on the device that draws them;
+  nothing on disk or in a synced payload differs. Two devices may number the same device
+  differently when their lists differ.
+
+### What this supersedes, and why
+
+- **"Sides under one device name are numbered ('version 1 of 2'), which also separates two
+  devices a person named alike"** (ADR-089, "The screens") → **changed: numbered per device, and
+  same-named devices are told apart by "Name #n".** *Why:* a version number cannot name a device,
+  so it could not be the thing that separates two of them.
+- **Rejected: showing the device id.** It is not something a person recognises or can match to a
+  device.
+- **Rejected: numbering within one sweep or one record.** The same device would be "#1" in one
+  place and "#2" in another, and two sweeps over different pairs would read alike.
+- **Rejected: storing a number with the device.** It would need a format change and an agreement
+  among devices that cannot talk to each other while offline.
+
+### Consequence
+
+- An application using `ZenConflictResolveScreen` on its own gets per-record names; the list
+  screen supplies the shared labels.
+- A person who renames one of two same-named devices on the device itself removes the number.
+- Verified by `test/same_name_bulk_conflict_test.dart` in `zen_ui_store`: same-named pairs in
+  one list read differently on the row, the intro, both buttons and the record screen.
+
+---
+
 ## ADR-091 — An application keeps its secrets in one Secret Manager secret, a properties file
 
 **Date:** 2026-12-04. **Status:** proposed, until the user accepts it. **Refines:** ADR-031,

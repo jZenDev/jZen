@@ -98,6 +98,12 @@ Register `storeLocaleDelegate` in `MaterialApp.localizationsDelegates`.
   field; a typo is reported by group. The screen hands the key to your `onKey`; the code is never
   logged, put in a URL or copied, and **it is the sync key**, so show it only to yourself.
 
+- **A choice prompt** (`ZenIssueAction.choose`): the question, the candidates, **Continue** and
+  **Cancel**. On a tall screen the question and buttons stay in sight while only the candidates
+  scroll. Under 480 logical pixels of height (a landscape phone, or large text) the prompt scrolls as
+  one, because pinning the question and the two buttons would leave the candidates a sliver and the
+  action could not be completed; on a landscape iPhone it also clears the notch and home indicator.
+
 Only `title` is required. A field is shown by its proto name and value until `fieldLabel` and
 `fieldValue` give the app's words and formatting.
 
@@ -108,4 +114,16 @@ cd client/zen_ui_store && flutter test --dart-define=ZEN_PLATFORM=ios
 ```
 
 The suite builds real conflicts between two real stores and resolves them through the screens,
-under the iOS, Android and macOS idioms, with AA contrast, target size and 200% text checks.
+under the iOS, Android and macOS idioms, with AA contrast, target size and 200% text checks. The choice prompt also runs a matrix of
+screen size (phone portrait and landscape, a short window), text scale and platform, asserting that
+every candidate, Continue and Cancel can be reached.
+
+## ⚠️ Known limits
+
+- The notch and home-indicator clearance of the choice prompt is applied by the prompt itself
+  (`ZenIssueChoicePrompt`), and so also inside dialogs, where it is zero on real desktops. It belongs
+  with the sheet: `presentCupertinoSheet` in `zen_ui_widgets` should clear the side safe area, after
+  which the prompt would drop its own padding.
+- CI never runs the macOS variant (the Cupertino dialog) of this suite: `test:client:mobile` covers
+  only iOS and Android. Run `flutter test --dart-define=ZEN_PLATFORM=macos` here after changing a
+  presentation.

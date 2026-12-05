@@ -57,6 +57,68 @@ void main() {
     );
   });
 
+  // The words each issue owes the person. Every value has a row, so a new `ZenSyncIssue` without
+  // wording fails here instead of reaching the banner's fallback unnoticed.
+  final words = <ZenSyncIssue?, String Function(StoreLocalizations)>{
+    ZenSyncIssue.noAccount: (m) => m.syncNoAccount,
+    ZenSyncIssue.keychainUnavailable: (m) => m.syncKeychainUnavailable,
+    ZenSyncIssue.keychainUnreadable: (m) => m.syncKeychainUnreadable,
+    ZenSyncIssue.accountChanged: (m) => m.syncAccountChanged,
+    ZenSyncIssue.cloudDataDeleted: (m) => m.syncCloudDataDeleted,
+    ZenSyncIssue.quotaExceeded: (m) => m.syncQuotaExceeded,
+    ZenSyncIssue.unreadableRecords: (m) => m.syncUnreadableRecords,
+    ZenSyncIssue.noFolder: (m) => m.syncNoFolder,
+    ZenSyncIssue.folderUnreachable: (m) => m.syncFolderUnreachable,
+    ZenSyncIssue.accessRevoked: (m) => m.syncAccessRevoked,
+    ZenSyncIssue.notPaired: (m) => m.syncNotPaired,
+    ZenSyncIssue.newerAppVersion: (m) => m.syncNewerAppVersion,
+    ZenSyncIssue.erasedEverywhere: (m) => m.syncErasedEverywhere,
+    ZenSyncIssue.keyReplaced: (m) => m.syncKeyReplaced,
+    ZenSyncIssue.other: (m) => m.syncOther,
+    null: (m) => m.syncOther,
+  };
+
+  test('every ZenSyncIssue has wording pinned here', () {
+    expect(words.keys.whereType<ZenSyncIssue>().toSet(), ZenSyncIssue.values.toSet());
+  });
+
+  for (final tag in ZenLocales.shipped) {
+    testWidgets('each issue shows its own words, exactly ($tag)', (tester) async {
+      final messages = lookupStoreLocalizations(Locale(tag));
+      final transport = _Transport();
+      await tester.pumpWidget(
+        conflictApp(
+          locale: tag,
+          home: Scaffold(body: ZenSyncStatusBanner(transport: transport)),
+        ),
+      );
+      final shown = find.descendant(
+        of: find.byType(ZenSyncStatusBanner),
+        matching: find.byType(Text),
+      );
+
+      for (final entry in words.entries) {
+        transport.set(ZenSyncStatus(ZenSyncState.unavailable, issue: entry.key));
+        await tester.pump();
+        final text = tester.widget<Text>(shown).data;
+        expect(text, entry.value(messages), reason: '${entry.key?.name ?? 'no issue'} ($tag)');
+      }
+
+      // The words are told apart: two issues sharing one text would hide a swapped arm.
+      final distinct = {
+        for (final entry in words.entries)
+          if (entry.key != null) entry.value(messages),
+      };
+      expect(distinct, hasLength(ZenSyncIssue.values.length));
+
+      for (final state in [ZenSyncState.upToDate, ZenSyncState.syncing, ZenSyncState.off]) {
+        transport.set(ZenSyncStatus(state));
+        await tester.pump();
+        expect(shown, findsNothing, reason: '${state.name} says nothing ($tag)');
+      }
+    });
+  }
+
   for (final issue in [...ZenSyncIssue.values, null]) {
     testWidgets('every issue has words of its own, legible (${issue?.name ?? 'none'})', (
       tester,

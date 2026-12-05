@@ -204,6 +204,25 @@ tasks:
           fi
         fi
 
+  mvnw:warm:
+    desc: Download Maven through the wrapper, retrying once if the download fails
+    silent: true
+    run: once
+    summary: |
+      The Maven wrapper (`server/mvnw`) fetches the Maven distribution from repo.maven.apache.org
+      on its FIRST call, whichever task makes it, and a network failure at that moment says nothing
+      about the change under test. This makes that call on its own and retries it once: the retry
+      is announced in the log, the first failure's message is kept there, and a second failure
+      exits non-zero (`scripts/mvnw-warm.sh`; Maven itself is still the native tool that runs).
+
+      Every task that calls `mvnw` goes through it, by `deps: [mvnw:warm]` where the call is
+      unconditional and by a call to the same script where the task first checks for a server pom.
+      A task that adds a new `mvnw` call does the same, so an application that includes this file
+      gets the retry without having to ask for it. `ZEN_MVN_RETRY_DELAY` (seconds, default 5) is
+      the pause between the two attempts.
+    cmds:
+      - sh "{{.JZEN_DIR}}/scripts/mvnw-warm.sh" "{{.JZEN_DIR}}/server/mvnw"
+
   framework:install:
     desc: Build and install the jZen Java libraries into the local Maven repository
     silent: true
@@ -217,6 +236,7 @@ tasks:
       real time, and an application developer who has not touched jZen should not pay for it on
       every build. Run it after pulling jZen; the failure when it is stale is a missing or
       out-of-date artifact, which Maven names clearly.
+    deps: [mvnw:warm]
     cmds:
       - |
         set -eu
@@ -315,6 +335,8 @@ tasks:
       not a `deps:` of a build task" genuinely cannot hold: the jZen artifacts are unpublished, so
       Maven cannot resolve the application server's own dependency tree until they are in the local
       repository. Everywhere else the rule stands.
+
+      Maven comes through `mvnw:warm` first (see there): the download is retried once.
     vars:
       APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
@@ -325,6 +347,7 @@ tasks:
           echo ">> no server pom at {{.APP_SERVER_MODULE}}/pom.xml - skipping deps:server."
           exit 0
         fi
+        sh "{{.JZEN_DIR}}/scripts/mvnw-warm.sh" "{{.JZEN_DIR}}/server/mvnw"
         echo ">> installing jZen framework libraries (prerequisite for resolving the app server)"
         (cd "{{.JZEN_DIR}}/server" && ./mvnw -B -q install -DskipTests)
         echo ">> mvnw dependency:go-offline ({{.APP_SERVER_MODULE}})"
@@ -578,6 +601,7 @@ tasks:
           echo ">> no server pom at {{.APP_SERVER_MODULE}}/pom.xml - nothing to generate."
           exit 0
         fi
+        sh "{{.JZEN_DIR}}/scripts/mvnw-warm.sh" "{{.JZEN_DIR}}/server/mvnw"
         (cd "{{.JZEN_DIR}}/server" && ./mvnw -B -q install -DskipTests)
         echo ">> mvnw generate-sources ({{.APP_SERVER_MODULE}})"
         "{{.JZEN_DIR}}/server/mvnw" -B -q -f "$pom" generate-sources
@@ -611,6 +635,7 @@ tasks:
           echo ">> no server pom at {{.APP_SERVER_MODULE}}/pom.xml - no schema to emit."
           exit 0
         fi
+        sh "{{.JZEN_DIR}}/scripts/mvnw-warm.sh" "{{.JZEN_DIR}}/server/mvnw"
         (cd "{{.JZEN_DIR}}/server" && ./mvnw -B -q install -DskipTests)
         echo ">> mvnw package -DskipTests ({{.APP_SERVER_MODULE}})"
         "{{.JZEN_DIR}}/server/mvnw" -B -q -f "$pom" package -DskipTests
@@ -1254,6 +1279,7 @@ tasks:
         eval "$(supabase status -o env | sed 's/^/export SB_/')"
         export SUPABASE_URL="${SB_API_URL}"
         export SUPABASE_KEY="${SB_ANON_KEY}"
+        sh "{{.JZEN_DIR}}/scripts/mvnw-warm.sh" "{{.JZEN_DIR}}/server/mvnw"
         (cd "{{.JZEN_DIR}}/server" && ./mvnw -B -q install -DskipTests)
         "{{.JZEN_DIR}}/server/mvnw" -f "$pom" quarkus:dev -Dquarkus.http.port="{{.APP_PORT}}"
 

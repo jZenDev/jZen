@@ -388,6 +388,8 @@ tasks:
   generate:proto:java:
     desc: Generate Java DTOs from proto/ (protoc resolved from Maven Central)
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       - ./mvnw -B -q -pl zen-proto generate-sources
 
@@ -553,6 +555,8 @@ tasks:
   build:server:
     desc: Build + install the Java FRAMEWORK libraries (so apps can resolve them)
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       # install (not package): the app modules under apps/ resolve these from the local repo.
       - ./mvnw -B install -DskipTests
@@ -560,6 +564,8 @@ tasks:
   build:server:native:
     desc: Build the reference backend as a native executable (what prod ships)
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       # Install the framework libs, then build the app natively via the shared wrapper.
       # Container build, pinned to amd64 so the image matches Cloud Run regardless of arch.
@@ -699,6 +705,8 @@ tasks:
   build:apps:server:
     desc: Build the reference backend (resolves framework libs from the local repo)
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       # Framework libs must be installed first; build:apps:server depends on build:server in
       # the top-level `build` ordering, but install here too so it stands alone.
@@ -988,6 +996,8 @@ tasks:
   test:server:
     desc: Run Java FRAMEWORK library tests
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       # The framework libs are exercised through the reference backend (test:apps:server) - a
       # @QuarkusTest needs an assembled app. Lib-level unit tests, when added, run here.
@@ -1097,6 +1107,8 @@ tasks:
   test:apps:server:
     desc: Run the reference backend's tests (Dev Services Postgres; framework libs installed first)
     dir: "{{.SERVER_DIR}}"
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       - ./mvnw -B -q install -DskipTests
       - ./mvnw -B -f ../{{.DEMO_SERVER_DIR}}/pom.xml test
@@ -1249,6 +1261,8 @@ tasks:
       A pure-Dart VM suite (not flutter integration_test) keeps CI headless and cheap, and because
       the VM is a dart:io platform it exercises the native session cookie jar for real. Runs the
       app on ZEN_APP_PORT (default 8085) to dodge a leftover Supabase stack that may shadow :8080.
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       - |
         set -uo pipefail
@@ -3094,6 +3108,8 @@ tasks:
 
   clean:
     desc: Remove all build output
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       - cd {{.SERVER_DIR}} && ./mvnw -B -q clean
       - rm -rf {{.ADMIN_DIR}}/dist {{.ADMIN_DIR}}/node_modules/.vite
@@ -3371,6 +3387,8 @@ tasks:
   audit:server:
     desc: Check every shipped Java dependency against the OSV database (needs network)
     silent: true
+    # Maven is downloaded (and the download retried once) before the first mvnw call below.
+    deps: [zen:mvnw:warm]
     cmds:
       # Maven resolves; the script understands the result. Both reactors: the framework libraries
       # and the assembled application, because an app pulls extensions the libraries never name.

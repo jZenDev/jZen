@@ -123,4 +123,31 @@ void main() {
       throwsA(isA<AssertionError>()),
     );
   });
+
+  test('the API shape: choice actions are built without const, plain and text ones stay const', () {
+    Future<ZenResult<Object?>> run(String id) async => ZenResult.ok(id);
+
+    // This guards the shape of the API only: calling a const constructor without `const` compiles
+    // too, so this test would pass on the old code. That `const ZenIssueAction.choose(...)` is
+    // rejected is the analyzer's claim, not a test's. The choice kinds are plain constructors
+    // because the non-empty assert cannot be a constant expression; the kinds without an assert
+    // stay `const`.
+    final viaFactory = ZenIssueAction.choose(label: 'c', choices: [('1', 'one')], run: run);
+    final direct = ZenChoiceIssueAction(label: 'c', choices: [('1', 'one')], run: run);
+    expect(viaFactory, isA<ZenChoiceIssueAction>());
+    expect(direct.choices, [('1', 'one')]);
+    expect(
+      () => ZenChoiceIssueAction(label: 'c', choices: <(String, String)>[], run: run),
+      throwsA(isA<AssertionError>()),
+    );
+
+    const plain = ZenIssueAction(label: 'p', run: _none);
+    const text = ZenIssueAction.text(label: 't', fieldLabel: 'f', run: _text);
+    expect(plain, isA<ZenPlainIssueAction>());
+    expect(text, isA<ZenTextIssueAction>());
+  });
 }
+
+Future<ZenResult<Object?>> _none() async => const ZenResult.ok(null);
+
+Future<ZenResult<Object?>> _text(String text) async => ZenResult.ok(text);

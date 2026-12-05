@@ -773,6 +773,23 @@ void main() {
       await sync.stop();
     });
 
+    test('an erase that succeeds while sync starts leaves nothing waiting', () async {
+      final local = await store('a');
+      // Being written, the erase already reports the store erased.
+      final erase = local.eraseEverywhere();
+      while (!local.erasedEverywhere) {
+        await Future<void>.value();
+      }
+
+      final sync = (await ZenCloudKitSync.start(local, retryEvery: null)).dataOrNull!;
+
+      // An erased store refuses the merge that took the erase's turn; that is not a write failure.
+      expect(await erase, isA<ZenSuccess<void>>());
+      expect(sync.waitingChanges, 0);
+      expect(sync.status.issue, ZenSyncIssue.erasedEverywhere);
+      await sync.stop();
+    });
+
     test('an erase begun while the engine starts is not sent to iCloud until written', () async {
       final local = await store('a');
       late final Future<ZenResult<void>> erase;

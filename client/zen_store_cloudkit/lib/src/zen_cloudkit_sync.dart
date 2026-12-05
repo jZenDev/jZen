@@ -82,11 +82,10 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   /// no CloudKit in its iCloud services entitlement, [containerId] not among the containers
   /// listed, no container listed at all, or, for the default container, no application identifier.
   /// Any other refusal by the platform is a [ZenUnknownError] coded [ZenSyncStartCode.unavailable].
-  /// A store that cannot write at start, because an erase it began failed and the disk still
-  /// refuses, is not a failure here either: the merge that failed waits like any change the store
-  /// cannot write, and [status] says so until it is written.
   /// A missing iCloud account is not a failure here: sync starts, and [status] says why it is
-  /// waiting.
+  /// waiting. Nor is a store that cannot write at start, because an erase it began failed and the
+  /// disk still refuses: the merge that failed waits like any change the store cannot write, and
+  /// [status] says so until it is written.
   static Future<ZenResult<ZenCloudKitSync>> start(
     ZenStore store, {
     String? containerId,
@@ -98,10 +97,11 @@ final class ZenCloudKitSync implements ZenSyncTransport {
     var mustMerge = false;
     if (store.erasedEverywhere) {
       final turn = await store.receive(const []);
-      // An erased store refuses every merge, so a refusal while it is still erased is the
-      // expected answer. A refusal from a store that is not erased is a store that cannot write
-      // now (the erase failed and was taken back, and the disk still refuses): see below.
-      mustMerge = turn is ZenFailure && !store.erasedEverywhere;
+      // An erased store refuses every merge, so after an erase that succeeded this is a refusal
+      // too. Told apart by nothing here: the merge is queued below either way, and `_receive`
+      // answers an erased store without touching it, so only a store that cannot write (the
+      // erase failed and was taken back, and the disk still refuses) keeps it waiting.
+      mustMerge = turn is ZenFailure;
     }
     final sync = ZenCloudKitSync._(store, retryEvery);
     _channel.setMethodCallHandler(sync._handle);
@@ -146,8 +146,8 @@ final class ZenCloudKitSync implements ZenSyncTransport {
     });
     if (mustMerge) {
       // The merge that took its turn after the failed erase was refused. It is tried again with
-      // the writes that wait, so the failure is in [status] and the changes that follow it queue
-      // behind it, not onto a store that was never written.
+      // the writes that wait, so the failure is in [status] and the changes waiting with it are
+      // written after it, not onto a store that was never written.
       await sync._take(_Delivery(() => sync._receive(const [], refused: false)));
     }
     await sync._changed(store.unsent);

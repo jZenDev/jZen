@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../apple_row.dart';
 import 'zen_radio_group.dart';
 
-/// The diameter of the disc `CupertinoRadio` paints inside its 18 px box (radius 7).
+/// The diameter of the disc `CupertinoRadio` paints inside its 18 px box: twice `_kOuterRadius`
+/// (7) in `cupertino_ui` 1.1.6's `radio.dart`, a private constant, so a version that changes it
+/// leaves the ring off the disc until this follows.
 const double _discDiameter = 14;
 
 /// One Cupertino option of a `ZenRadioGroup`: the row is the tap target, the [CupertinoRadio]

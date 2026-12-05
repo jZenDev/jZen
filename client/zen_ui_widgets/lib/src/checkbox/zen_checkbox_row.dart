@@ -111,14 +111,10 @@ Widget buildCupertinoCheckboxRow(
             // `cupertino_ui` outlines an unchecked box in (209, 209, 214), about 1.5:1 against a
             // light page, short of the 3:1 WCAG 1.4.11 asks for the outline that identifies the
             // control. The theme's outline colour is kept at 3:1 or more against the surface by
-            // Material 3. Checked, mixed, focused and disabled boxes keep the library's own side:
-            // the first three are filled or ringed, and a disabled one is exempt.
+            // Material 3. Checked and mixed boxes are filled and keep the library's own side, as
+            // does a disabled one, which is exempt. The box never takes focus (the row does).
             side: WidgetStateBorderSide.resolveWith((Set<WidgetState> states) {
-              if (!enabled ||
-                  states.contains(WidgetState.selected) ||
-                  states.contains(WidgetState.focused)) {
-                return null;
-              }
+              if (!enabled || states.contains(WidgetState.selected)) return null;
               return BorderSide(color: Theme.of(context).colorScheme.outline, width: 1.5);
             }),
           ),

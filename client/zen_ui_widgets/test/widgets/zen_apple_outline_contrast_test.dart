@@ -136,6 +136,7 @@ void main() {
           theme: theme,
         );
         await press(tester, LogicalKeyboardKey.tab);
+        expect(isRinged(tester, find.byKey(boundaryKey)), isTrue);
         expect(
           await measure(tester, c, theme.scaffoldBackgroundColor),
           greaterThanOrEqualTo(nonTextContrast),

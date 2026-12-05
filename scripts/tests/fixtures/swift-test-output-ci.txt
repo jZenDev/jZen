@@ -1,0 +1,116 @@
+Test Suite 'All tests' started at 2026-12-05 04:49:34.735.
+Test Suite 'zen_store_cloudkit_scratchPackageTests.xctest' started at 2026-12-05 04:49:34.742.
+Test Suite 'ZenCloudKitAccessDeviceTests' started at 2026-12-05 04:49:34.742.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testADataSliceIsReadFromItsOwnStart]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testADataSliceIsReadFromItsOwnStart]' passed (0.009 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAGrantingSignaturePasses]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAGrantingSignaturePasses]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testALackingSignatureIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testALackingSignatureIsRefused]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAnUnreadableEntitlementBlobIsNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAnUnreadableEntitlementBlobIsNotRefused]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAnyDamagedByteIsSurvived]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testAnyDamagedByteIsSurvived]' passed (0.239 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testATruncatedExecutableIsNeverRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testATruncatedExecutableIsNeverRefused]' passed (0.041 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testEverySliceHasToBeLackingToRefuse]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testEverySliceHasToBeLackingToRefuse]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testNothingToReadIsNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testNothingToReadIsNotRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testWhatIsNotAMachOIsNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessDeviceTests testWhatIsNotAMachOIsNotRefused]' passed (0.000 seconds).
+Test Suite 'ZenCloudKitAccessDeviceTests' passed at 2026-12-05 04:49:35.037.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.293 (0.295) seconds
+Test Suite 'ZenCloudKitAccessRuleTests' started at 2026-12-05 04:49:35.037.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAContainerThatIsNotListedIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAContainerThatIsNotListedIsRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testADistributionSignaturePasses]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testADistributionSignaturePasses]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAMissingCloudKitServiceIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAMissingCloudKitServiceIsRefused]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAnEntitledContainerPasses]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAnEntitledContainerPasses]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAnonymousCloudKitCountsAsTheService]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAnonymousCloudKitCountsAsTheService]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAWildcardContainerPasses]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testAWildcardContainerPasses]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testContainersInAnUnknownShapeAreNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testContainersInAnUnknownShapeAreNotRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testNoContainerAtAllIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testNoContainerAtAllIsRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testNoICloudEntitlementIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testNoICloudEntitlementIsRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testServicesThatAreNotAListAreRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testServicesThatAreNotAListAreRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDefaultContainerNeedsAnApplicationIdentifier]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDefaultContainerNeedsAnApplicationIdentifier]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDefaultContainerPasses]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDefaultContainerPasses]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDevelopmentContainerListCountsToo]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessRuleTests testTheDevelopmentContainerListCountsToo]' passed (0.000 seconds).
+Test Suite 'ZenCloudKitAccessRuleTests' passed at 2026-12-05 04:49:35.042.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'ZenCloudKitAccessSimulatorTests' started at 2026-12-05 04:49:35.042.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testASegmentTooShortToNameIsNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testASegmentTooShortToNameIsNotRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testEitherPlaceCanGrant]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testEitherPlaceCanGrant]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testNoEntitlementsAtAllAreRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testNoEntitlementsAtAllAreRefused]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testOnlyTheBinaryFormIsNotRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testOnlyTheBinaryFormIsNotRefused]' passed (0.001 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testTheSectionDecides]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessSimulatorTests testTheSectionDecides]' passed (0.000 seconds).
+Test Suite 'ZenCloudKitAccessSimulatorTests' passed at 2026-12-05 04:49:35.046.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'ZenCloudKitAccessTaskTests' started at 2026-12-05 04:49:35.046.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testAFailedReadRefusesNothing]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testAFailedReadRefusesNothing]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testTheTestProcessIsRefused]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testTheTestProcessIsRefused]' passed (0.000 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testWhatTheTaskGrantsIsJudged]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessTaskTests testWhatTheTaskGrantsIsJudged]' passed (0.000 seconds).
+Test Suite 'ZenCloudKitAccessTaskTests' passed at 2026-12-05 04:49:35.047.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'ZenCloudKitAccessToolTests' started at 2026-12-05 04:49:35.047.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessToolTests testWhatCodesignWritesIsRead]' started.
+/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/zen-access-2B704D41-7EE1-4F6B-B099-DB7AA5AB185F/94C65301-27F7-4D36-A91B-59B7F48FF687: replacing existing signature
+/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/zen-access-2B704D41-7EE1-4F6B-B099-DB7AA5AB185F/402B4618-027C-4F6F-941B-9147ECA9C178: replacing existing signature
+/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/zen-access-2B704D41-7EE1-4F6B-B099-DB7AA5AB185F/23A5024A-A38A-4FD8-9E14-AF56F38817BD: replacing existing signature
+/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/zen-access-2B704D41-7EE1-4F6B-B099-DB7AA5AB185F/1363E468-457C-4217-ABD1-31D119868753: replacing existing signature
+/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/zen-access-2B704D41-7EE1-4F6B-B099-DB7AA5AB185F/66D0B95C-CF55-4A32-A43B-07108240BDA5: replacing existing signature
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessToolTests testWhatCodesignWritesIsRead]' passed (2.295 seconds).
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessToolTests testWhatTheLinkerWritesIsRead]' started.
+Test Case '-[ZenCloudKitAccessTests.ZenCloudKitAccessToolTests testWhatTheLinkerWritesIsRead]' passed (1.718 seconds).
+Test Suite 'ZenCloudKitAccessToolTests' passed at 2026-12-05 04:49:39.061.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 4.013 (4.014) seconds
+Test Suite 'ZenDeliveryLedgerTests' started at 2026-12-05 04:49:39.061.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAChangeDartTookLeavesTheStateToBeSaved]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAChangeDartTookLeavesTheStateToBeSaved]' passed (0.001 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAfterALossOnlyFailuresAreReported]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAfterALossOnlyFailuresAreReported]' passed (0.001 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testALaterChangeDoesNotUndoALoss]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testALaterChangeDoesNotUndoALoss]' passed (0.000 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAnyOtherReplyStopsTheStateBeingSaved]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAnyOtherReplyStopsTheStateBeingSaved]' passed (0.000 seconds).
+Test Suite 'ZenDeliveryLedgerTests' passed at 2026-12-05 04:49:39.063.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'ZenRecordNamesTests' started at 2026-12-05 04:49:39.063.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testAnotherKeyGivesAnotherName]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testAnotherKeyGivesAnotherName]' passed (0.001 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNameIsStableAcrossDevicesAndDistinctPerName]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNameIsStableAcrossDevicesAndDistinctPerName]' passed (0.000 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNoCollectionOrIdAppearsInARecordID]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNoCollectionOrIdAppearsInARecordID]' passed (0.000 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testSystemFieldsCarryASaveOnlyOfTheirOwnRecord]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testSystemFieldsCarryASaveOnlyOfTheirOwnRecord]' passed (0.001 seconds).
+Test Suite 'ZenRecordNamesTests' passed at 2026-12-05 04:49:39.067.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'zen_store_cloudkit_scratchPackageTests.xctest' passed at 2026-12-05 04:49:39.067.
+	 Executed 40 tests, with 0 failures (0 unexpected) in 4.317 (4.325) seconds
+Test Suite 'All tests' passed at 2026-12-05 04:49:39.067.
+	 Executed 40 tests, with 0 failures (0 unexpected) in 4.317 (4.332) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

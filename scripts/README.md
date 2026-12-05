@@ -234,6 +234,20 @@ reason.
 `zen_save_file` never calls `FilePicker.skipEntitlementsChecks()`, and an app that does loses nothing
 by adding the key.
 
+## 🍎 test-swift-cloudkit.py — the zen_store_cloudkit Swift tests
+
+Run by `task test:client:swift` (part of `task test`, and of CI's `macos-runner` job). The package's
+Swift targets with no Flutter dependency have XCTest suites that no Flutter suite runs, and
+`swift test` in the package fails because its manifest needs the `FlutterFramework` a Flutter build
+generates. The script reads the targets from `Package.swift`, copies the Flutter-free ones into a
+scratch package in a temporary directory, runs `swift test` there and deletes it.
+
+**It fails when it cannot look.** A test target that needs Flutter, a `Tests/` directory the manifest
+never declares, a setting the scratch manifest would drop, and output that does not show every test
+target passing with at least one test each exit 1 with the reason. On a host other than macOS it
+prints `SKIPPED` and exits 0; on a Mac without `swift` it fails. `task test:scripts` covers it against
+a stub `swift`.
+
 ## 🗄️ verify-migrations.py — the applied-migrations-are-append-only gate
 
 Run by `task verify:migrations` (also part of `task test` and CI). It lists every versioned

@@ -15,6 +15,15 @@ import 'navigation_more.dart';
 /// than two items.
 const PlatformNavigationBuilder buildMobileNavigation = _widget;
 
+/// The unselected tab colour of the iOS bar. Cupertino's own default, `inactiveGray`, is 2.71:1
+/// over the bar's background, short of the 4.5:1 WCAG asks of 10 pt labels, and the bar reads no
+/// colour from the theme, so an application cannot repair it. These two greys are 5.1:1 over the
+/// light bar and 6.0:1 over the dark one, and still read as quieter than the selected tab.
+const CupertinoDynamicColor _inactiveTabColor = CupertinoDynamicColor.withBrightness(
+  color: Color(0xFF6B6B6B),
+  darkColor: Color(0xFF9A9A9A),
+);
+
 Widget _widget({
   required BuildContext context,
   required int selectedIndex,
@@ -110,6 +119,7 @@ Widget _widget({
             onTap: handleNavTap,
             items: itemsList,
             height: 64,
+            inactiveColor: _inactiveTabColor,
           )
         : BottomNavigationBar(
             currentIndex: displayIndex,

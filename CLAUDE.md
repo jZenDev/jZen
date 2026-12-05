@@ -41,6 +41,16 @@ Common commands (`task --list` for all):
 | `task run:admin` | Admin panel dev server on `:5173` (proxies `/api`) |
 | `task deploy:cloudrun` | Native build → Artifact Registry → Cloud Run |
 
+**Every `mvnw` call goes through `mvnw:warm`.** The Maven wrapper downloads Maven on its first
+call, so `scripts/mvnw-warm.sh` (task `mvnw:warm` in `Taskfile.app.yml`, run once) calls
+`mvnw --version` and retries that download once, logging the retry and keeping the first failure's
+output; a second failure exits non-zero, never `|| true`. A task, or a script such as `lib.sh` or
+`run-dev.sh`, that adds a `mvnw` call depends on `mvnw:warm` (or calls the script after its pom
+check); a test in `task test:scripts` fails if one does not. `ZEN_MVN_RETRY_DELAY` (seconds,
+default 5) sets the pause. CI caches `~/.m2/wrapper` keyed on `maven-wrapper.properties`, so
+`distributionSha256Sum` stays in force, and `~/.m2/repository` in `ci.yml` only, excluding
+`~/.m2/repository/zen` and `*.lastUpdated`. STANDARDS "Orchestration", ADR-093.
+
 ### Running tests (and a single test)
 
 - **Backend** (`@QuarkusTest`, uses Dev Services Postgres — Docker must be running): `task test:apps:server`.

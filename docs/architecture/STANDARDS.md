@@ -35,6 +35,27 @@ policy, not a restriction on Local apps using CloudKit. See the
   `|| true`, a discarded status, or a loop that keeps going after a red suite turns the gate
   into decoration. `task test:client` iterating workspace members is the case to watch, because
   a per-member loop is exactly where a lost exit code hides.
+- **Every `mvnw` call goes through the shared warm-up step, and CI caches Maven without weakening
+  it.** The Maven wrapper downloads Maven from `repo.maven.apache.org` on its *first* call,
+  whichever task makes it, and a network failure there says nothing about the change under test.
+  `scripts/mvnw-warm.sh` (task `mvnw:warm`, run once per `task` invocation, in `Taskfile.app.yml`
+  so an application that includes it inherits it) makes that call on its own with `mvnw --version`
+  and retries it **once**. The retry is logged, the first failure's output stays in the log, and a
+  second failure exits non-zero: this is "no task swallows a failure" applied to a flaky
+  download, never `|| true`. A task that adds a `mvnw` call depends on `mvnw:warm` (or calls the
+  script after its own pom check); `scripts/lib.sh` and `scripts/run-dev.sh` do the same, and
+  `scripts/tests/test_app_taskfile_tiers.py` fails when one does not. Only the download is
+  retried; a build that fails after a good download is reported once. `ZEN_MVN_RETRY_DELAY`
+  (seconds, default 5) is the pause. In CI, `ci.yml` restores `~/.m2/wrapper` from a cache keyed on
+  `server/.mvn/wrapper/maven-wrapper.properties`, which holds the version, the URL and
+  `distributionSha256Sum`, so a new pin is a new key; the wrapper still verifies that checksum on
+  every download and the cache never weakens it. `ci.yml` also caches `~/.m2/repository`, one key
+  per job (`github.job`) and on `**/pom.xml`, exact key with no `restore-keys`, **excluding**
+  `~/.m2/repository/zen` (the jZen libraries are rebuilt from the checkout and never answered from
+  a cache) and `*.lastUpdated` (Maven's failed-download markers, which would replay a failure).
+  `audit.yml` caches the wrapper only: the audit asks what Central resolves today, so its
+  repository stays uncached. Each job logs `cache hit: true|false` in a `Report Maven cache`
+  step. [`DECISIONS.md`](./DECISIONS.md) ADR-093.
 - **Never fingerprint a task that a gate composes.** `task` can skip work whose inputs are
   unchanged (`sources:` / `generates:`), and that is forbidden on any task a gate runs — today
   `generate:proto`, `generate:api`, and `generate:l10n`, which `generate` and `verify:contracts`

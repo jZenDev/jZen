@@ -15,6 +15,45 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-093 — Maven is cached in CI, and every `mvnw` call retries its download once
+
+**Date:** 2026-12-05. **Status:** accepted. **Refines:** STANDARDS "Orchestration" (no task swallows a failure).
+
+### Decision
+
+- `ci.yml` (`gates`, `backend`, `e2e`) and `audit.yml` restore `~/.m2/wrapper` from a cache keyed on
+  `server/.mvn/wrapper/maven-wrapper.properties`. The file holds the version, the URL and
+  `distributionSha256Sum`, so a new pin is a new key, and the wrapper still verifies the checksum
+  before it unpacks anything; the cache cannot weaken it.
+- `ci.yml` also caches `~/.m2/repository`, one key per job and on `**/pom.xml`, exact key with no
+  `restore-keys`. It leaves out `~/.m2/repository/zen` (rebuilt from the checkout on every run) and
+  `*.lastUpdated` (failed-download markers). `audit.yml` does not cache it: the audit asks what
+  Central resolves today.
+- `scripts/mvnw-warm.sh`, behind the run-once `mvnw:warm` task, makes the wrapper's download call
+  (`mvnw --version`) and retries it once. The retry is logged, the first failure's output is kept,
+  a second failure exits non-zero. Every task that calls `mvnw` in `Taskfile.yml` and
+  `Taskfile.app.yml`, plus `scripts/lib.sh` and `scripts/run-dev.sh`, goes through it, so an
+  application that includes `Taskfile.app.yml` inherits it. `ZEN_MVN_RETRY_DELAY` (default 5 s).
+- A `Report Maven cache` step prints `cache hit: true|false` in each job.
+
+### What this supersedes, and why
+
+- **"No task ever swallows a failure"** (STANDARDS "Orchestration") → **refined, not loosened.**
+  *Why:* a retry of a network download is the one place a failure is attempted twice; it stays
+  honest because the first failure is logged, the retry is announced and the second failure fails.
+  Only the download is retried, never a build.
+
+### Consequence
+
+Three `gates` failures on 2026-12-05 (#323, #325, #332) came from that one download. `task
+test:scripts` covers the retry with a stub `mvnw` and no network, and fails when a new `mvnw` call
+skips the step. **Observed:** the pull request's own later runs showed `cache hit: true` for both
+caches in `gates`, `backend` and `e2e`. **Not yet observed:** the same on a run on `main` (the
+first run on `main` after the merge is cold), and whether the two exclusions behave as intended
+beyond that. `actionlint` was not run.
+
+---
+
 ## ADR-092 — Devices that share a name are numbered on every conflict screen; "version n of m" counts one device's own versions
 
 **Date:** 2026-12-05. **Status:** proposed, until the user accepts it. **Refines:** ADR-089.

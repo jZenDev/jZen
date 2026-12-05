@@ -69,6 +69,12 @@ public struct ZenRecordNames: Sendable {
 public enum ZenRecordNamesError: Error, LocalizedError {
   case keychain(OSStatus)
 
+  /// The `ZenSyncIssue` this failure is reported as. The key lives in the iCloud Keychain, so any
+  /// failure to read or save it is the person's Keychain, not an unnamed fault: sync cannot start
+  /// until it is back. The value is the Dart enum's name; `zen_store_cloudkit`'s Dart test fails
+  /// if the two drift apart.
+  public var syncIssue: String { "keychainUnavailable" }
+
   public var errorDescription: String? {
     switch self {
     case .keychain(let status): return "the record-name key could not be read or saved in the iCloud Keychain (OSStatus \(status))"

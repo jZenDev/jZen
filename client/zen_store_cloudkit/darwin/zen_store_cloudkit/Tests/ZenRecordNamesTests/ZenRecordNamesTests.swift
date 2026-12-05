@@ -40,4 +40,14 @@ final class ZenRecordNamesTests: XCTestCase {
     let other = ZenRecordNames(key: SymmetricKey(data: Data(repeating: 8, count: 32)))
     XCTAssertNotEqual(names.hashed("a:1"), other.hashed("a:1"))
   }
+
+  func testAKeychainFailureIsReportedAsKeychainUnavailable() {
+    // Whatever status the Keychain answered, the person sees the Keychain as the cause, and the
+    // status stays in the message for a support request.
+    for status: OSStatus in [errSecInteractionNotAllowed, errSecNotAvailable, errSecMissingEntitlement, errSecAuthFailed] {
+      let error = ZenRecordNamesError.keychain(status)
+      XCTAssertEqual(error.syncIssue, "keychainUnavailable")
+      XCTAssertTrue(error.localizedDescription.contains("\(status)"), error.localizedDescription)
+    }
+  }
 }

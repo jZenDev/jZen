@@ -275,16 +275,22 @@ class Run(unittest.TestCase):
         from unittest import mock
 
         body = "cat <<'EOF'\n" + good_output(ATests=2) + "EOF\n"
+        before = set(os.listdir(tempfile.gettempdir()))
         with mock.patch.object(ts.shutil, "rmtree", side_effect=OSError("busy")):
             code, out = run_quiet(self.pkg, "darwin", self.stub(body))
         self.assertEqual(1, code)
         self.assertIn("could not remove", out)
-        for left in Path(tempfile.gettempdir()).glob("zen-cloudkit-swift-*"):
-            import shutil
+        # The mock left this run's scratch behind; remove only what this run created, since another run
+        # of the task on this machine may be using its own at the same moment.
+        import shutil
 
-            shutil.rmtree(left)  # the mock left the real one behind; this test cleans up after itself
-        for stray in Path(tempfile.gettempdir()).glob("*zen-cloudkit-swift-*"):
-            stray.unlink()
+        for name in set(os.listdir(tempfile.gettempdir())) - before:
+            if "zen-cloudkit-swift" in name:
+                path = Path(tempfile.gettempdir()) / name
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
 
     def test_sigterm_removes_the_scratch_and_stops_swift(self):
         import signal

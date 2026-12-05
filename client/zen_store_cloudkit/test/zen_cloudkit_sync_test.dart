@@ -763,6 +763,50 @@ void main() {
       expect(sent.map((c) => c.method), isNot(contains('eraseEverywhere')));
     });
 
+    test('a store that still cannot write after a failed erase starts and says so', () async {
+      final local = await store('a');
+      unwritable(true);
+      // Being written, the erase already reports the store erased.
+      final erase = local.eraseEverywhere();
+      while (!local.erasedEverywhere) {
+        await Future<void>.value();
+      }
+
+      final sync = (await ZenCloudKitSync.start(local, retryEvery: null)).dataOrNull!;
+      expect(await erase, isA<ZenFailure<void>>());
+
+      // The merge that took the erase's turn was refused: it is not dropped but kept, and said.
+      expect(local.erasedEverywhere, isFalse);
+      expect(sync.waitingChanges, 1);
+      expect(sync.status.state, ZenSyncState.unavailable);
+      expect(sync.status.issue, ZenSyncIssue.other);
+      expect(sync.status.message, contains('Cannot save synced records'));
+
+      unwritable(false);
+      await sync.syncNow();
+
+      expect(sync.waitingChanges, 0);
+      expect(sync.status, ZenSyncStatus.off);
+      await sync.stop();
+    });
+
+    test('an erase that succeeds while sync starts leaves nothing waiting', () async {
+      final local = await store('a');
+      // Being written, the erase already reports the store erased.
+      final erase = local.eraseEverywhere();
+      while (!local.erasedEverywhere) {
+        await Future<void>.value();
+      }
+
+      final sync = (await ZenCloudKitSync.start(local, retryEvery: null)).dataOrNull!;
+
+      // An erased store refuses the merge that took the erase's turn; that is not a write failure.
+      expect(await erase, isA<ZenSuccess<void>>());
+      expect(sync.waitingChanges, 0);
+      expect(sync.status.issue, ZenSyncIssue.erasedEverywhere);
+      await sync.stop();
+    });
+
     test('an erase begun while the engine starts is not sent to iCloud until written', () async {
       final local = await store('a');
       late final Future<ZenResult<void>> erase;

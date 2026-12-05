@@ -84,12 +84,19 @@ final class TwoDevices {
     return devices;
   }
 
-  /// Both devices exchange what they hold, twice, so a change made on one has reached the other
-  /// and anything that came back has been merged.
+  /// Both devices exchange what they hold, three times over, so a change made on one has reached
+  /// the other and anything that came back has been merged. Each sync must end up to date: a
+  /// device that could not sync (no folder, not paired, unreadable records) has not exchanged
+  /// anything, and a test that goes on as if it had would pass or fail for the wrong reason.
   Future<void> sync() async {
     for (var round = 0; round < 3; round++) {
-      await laptop.transport!.syncNow();
-      await phone.transport!.syncNow();
+      for (final device in [laptop, phone]) {
+        final transport = device.transport!;
+        await transport.syncNow();
+        if (transport.status.state != ZenSyncState.upToDate) {
+          throw StateError('${device.deviceName} did not sync: ${transport.status}');
+        }
+      }
     }
   }
 

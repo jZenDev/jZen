@@ -75,12 +75,15 @@ final class AppHarness {
         },
       ),
     );
-    // Generous, not tuned: a sync is a few file reads and writes; reaching the end is a hang.
-    for (var i = 0; i < 400 && !finished; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    // What the work needs is set by how many times it hops between the fake clock and the real
+    // one, not by elapsed time, so a count of rounds says nothing about a hang. A deadline does:
+    // the longest sync here takes a few seconds, and a minute without finishing is stuck.
+    final deadline = Stopwatch()..start();
+    while (!finished && deadline.elapsed < const Duration(seconds: 60)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    if (!finished) fail('The work did not finish in 10 seconds of real time.');
+    if (!finished) fail('The work did not finish in 60 seconds of real time.');
     if (failure != null) Error.throwWithStackTrace(failure!, trace!);
   }
 

@@ -14,6 +14,11 @@ import 'package:zen_store/zen_store.dart';
 ///
 /// Stopping is what ends the listening (`ZenSyncTransport.stop`: "The store keeps working
 /// offline, and its unsent records stay unsent"), so that is what this does.
+///
+/// One difference a screen can show: [status] is [ZenSyncStatus.off] until the first explicit
+/// sync, where a real transport reports at once what is wrong (a shared-folder transport that is
+/// not paired says `notPaired` as soon as it starts). So a widget test of the sync line sees no
+/// problem here before it syncs; `FakeTransport` is what such a test uses.
 final class OfflineTransport implements ZenSyncTransport {
   final Future<ZenResult<ZenSyncTransport>> Function() _open;
   final StreamController<ZenSyncStatus> _changes = StreamController<ZenSyncStatus>.broadcast();
@@ -34,12 +39,23 @@ final class OfflineTransport implements ZenSyncTransport {
   @override
   Future<void> syncNow() => _once((transport) => transport.syncNow());
 
+  /// Erases everywhere through the real transport, online only for the call.
+  ///
+  /// A transport that cannot be started is reported as the error it is, as a real one reports an
+  /// unreachable shared place, but unlike a real one this does not first erase the store: nothing
+  /// is running to do it. [TwoDevices] never reaches that case, because its transports start.
   @override
   Future<ZenResult<void>> eraseEverywhere() async {
-    if (_stopped) return const ZenResult.err(ZenUnknownError('The transport is stopped.'));
+    const stopped = ZenResult<void>.err(ZenStorageError('The transport is stopped.'));
+    if (_stopped) return stopped;
     ZenResult<void>? result;
-    await _once((transport) async => result = await transport.eraseEverywhere());
-    return result!;
+    try {
+      await _once((transport) async => result = await transport.eraseEverywhere());
+    } on StateError catch (e) {
+      return ZenResult.err(ZenStorageError('$e'));
+    }
+    // Null only when [stop] ran first and the stretch never started.
+    return result ?? stopped;
   }
 
   @override

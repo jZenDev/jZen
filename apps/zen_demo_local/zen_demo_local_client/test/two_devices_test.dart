@@ -158,6 +158,18 @@ void main() {
         expect(devices.laptop.chores.get(id)?.title, 'Water plants');
         expect(devices.phone.chores.get(id)?.title, 'Water plants');
       });
+
+      test('erasing everywhere erases this device now and the other at its next sync', () async {
+        final id = await makeChore();
+
+        expect((await devices.laptop.transport!.eraseEverywhere()).isSuccess, isTrue);
+        expect(devices.laptop.store.erasedEverywhere, isTrue);
+        expect(devices.phone.chores.get(id)?.title, 'Water plants');
+
+        await devices.phone.transport!.syncNow();
+        expect(devices.phone.store.erasedEverywhere, isTrue);
+        expect(devices.phone.transport!.status.issue, ZenSyncIssue.erasedEverywhere);
+      });
     });
   }
 }

@@ -17,7 +17,7 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ## ADR-094 — Every `ZenSync.start` failure carries a code from a closed set in `zen_store`; no iCloud account is a status
 
-**Date:** 2026-12-05. **Status:** proposed, until the user accepts it. **Refines:** ADR-079 (`ZenSync.start`), ADR-090 (CloudKit entitlement check).
+**Date:** 2026-12-05. **Status:** accepted. **Refines:** ADR-079 (`ZenSync.start`), ADR-090 (CloudKit entitlement check).
 
 ### Decision
 

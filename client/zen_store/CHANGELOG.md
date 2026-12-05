@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ZenFolderCloud.start` documents that `pollEvery: null` switches off polling only: a running transport still syncs when a record becomes unsent, so a test that needs a device offline stops the transport between syncs (#263).
 - **Behaviour change:** `ZenConflict.sides` holds every version in dispute, so one device can have several sides (`ZenConflictSide.device` repeats). A second value attributed to the same device, a record written again after a delete, and an edit that only cleared a field against a delete were hidden; all devices holding the same state now answer the same sides. A device that deleted a record while a disputed edit of its own is still held now has that edit as a side too, so it can be chosen. Do not index sides by device (ADR-089, #286).
 - `ZenCollection.resolve(expect:)`: a precondition run inside the write's turn against the conflict as it stands then, so a version nobody was shown is not replaced (#286).
 - A top-level proto3 field with implicit presence set to its default is stored as unset, so `description = ''` and `clearDescription()` are one value and no longer conflict; `ZenStore.collection(explicitPresence: {…})` names the `optional` fields, which keep the distinction (#245).

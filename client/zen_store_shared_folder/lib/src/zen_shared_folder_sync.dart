@@ -84,8 +84,12 @@ final class ZenSharedFolderSync implements ZenSyncTransport {
   /// been paired: the transport then reports [ZenSyncIssue.notPaired] and touches nothing. Start a
   /// new transport once pairing has given it the key.
   ///
-  /// Changes are found every [pollEvery] (null: only on [syncNow], as a test wants) and, when
-  /// [watch] is set and the platform has a watcher, within [watchDebounce] of the folder changing.
+  /// Changes are found every [pollEvery] and, when [watch] is set and the platform has a watcher,
+  /// within [watchDebounce] of the folder changing.
+  ///
+  /// A null [pollEvery] switches off polling only. A running transport still syncs the moment a
+  /// record becomes unsent, so it does not make a device offline; a test that needs one offline
+  /// between its syncs starts the transport, calls [syncNow] and [stop]s it.
   static Future<ZenResult<ZenSharedFolderSync>> start(
     ZenStore store,
     ZenFolderAccess access, {

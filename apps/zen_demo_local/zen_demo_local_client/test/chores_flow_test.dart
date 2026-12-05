@@ -74,7 +74,7 @@ void main() {
     await app.tapFinder(find.textContaining('Water the'));
     await app.tapText('Keep this version');
     // Plain file I/O of the other device, off the test's fake clock.
-    await tester.runAsync(app.devices.sync);
+    await app.syncDevices();
     await app.settle();
 
     expect(app.devices.phone.store.conflictCount, 0);
@@ -134,7 +134,7 @@ void main() {
     expect(find.text('Also the basil'), findsOneWidget);
 
     await app.tapText('Keep it deleted');
-    await tester.runAsync(app.devices.sync);
+    await app.syncDevices();
 
     expect(app.devices.phone.chores.list(), isEmpty);
     expect(app.devices.laptop.chores.list(), isEmpty);
@@ -158,7 +158,7 @@ void main() {
     // ...and the person edits only the note.
     await tester.enterText(find.byType(EditableText).at(1), 'Fern too');
     await app.tapText('Save');
-    await tester.runAsync(app.devices.sync);
+    await app.syncDevices();
 
     for (final device in [app.devices.phone, app.devices.laptop]) {
       final chore = device.chores.get(id)!;

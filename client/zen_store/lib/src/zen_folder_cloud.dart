@@ -44,7 +44,11 @@ final class ZenFolderCloud implements ZenSyncTransport {
   ZenFolderCloud._(this._store, this._folder);
 
   /// Starts syncing [store] through [folder]: whenever a record becomes unsent, and every
-  /// [pollEvery] to pick up other devices' changes (null: only on [syncNow], as a test wants).
+  /// [pollEvery] to pick up other devices' changes.
+  ///
+  /// A null [pollEvery] switches off polling only. A running transport still syncs the moment a
+  /// record becomes unsent, so it does not make a device offline; a test that needs one offline
+  /// between its syncs starts the transport, calls [syncNow] and [stop]s it.
   static Future<ZenResult<ZenFolderCloud>> start(
     ZenStore store,
     Directory folder, {

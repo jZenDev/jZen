@@ -4,6 +4,9 @@ All notable changes to this package will be documented in this file.
 
 ## Unreleased
 
+- On Apple platforms an unchecked `ZenCheckboxRow` box and an unchosen `ZenRadioGroup` radio are
+  outlined in the theme's `outline` colour, at least 3:1 against the page; it was cupertino_ui's pale
+  grey, about 1.5:1.
 - `ZenRadioGroup` accepts a single option (it asserted at least two), because a list that comes from
   data may hold one. An empty list is still refused.
 - `ZenRadioGroup` puts its name on the semantics node that has the radio group role; that node was

@@ -54,8 +54,9 @@ def run_quiet(*args) -> "tuple[int, str]":
 
 def good_output(**counts: int) -> str:
     return "".join(
-        f"Test Suite '{n}.xctest' passed at 2026-01-01 00:00:00.000.\n\t Executed {c} tests, with 0 failures (0 unexpected) in 0.1 (0.1) seconds\n"
+        f"Test Case '-[{n}.{n}Class testCase{i}]' started.\nTest Case '-[{n}.{n}Class testCase{i}]' passed (0.001 seconds).\n"
         for n, c in counts.items()
+        for i in range(c)
     )
 
 
@@ -184,21 +185,31 @@ class Planning(unittest.TestCase):
             self.plan(manifest('        .target(name: "A")'), ["Sources/A"])
 
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+THREE = ["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests"]
+COUNTS = {"ZenCloudKitAccessTests": 32, "ZenDeliveryLedgerTests": 4, "ZenRecordNamesTests": 4}
+
+
 class Output(unittest.TestCase):
-    def test_a_real_swift_test_transcript_is_read(self):
-        # fixtures/swift-test-output.txt is `swift test` output from this package (Swift 6.4.2): SwiftPM runs
-        # each XCTest target as its own "All tests" run, and the Swift Testing runner then reports three
-        # empty runs. The ZenCloudKitAccessTests case lines are elided; its bundle lines are real.
-        out = (Path(__file__).resolve().parent / "fixtures/swift-test-output.txt").read_text()
-        seen, problems = ts.check_output(out, ["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests"])
-        self.assertEqual({"ZenCloudKitAccessTests": 32, "ZenDeliveryLedgerTests": 4, "ZenRecordNamesTests": 4}, seen)
+    def test_a_swift_test_transcript_with_a_bundle_per_target_is_read(self):
+        # `swift test` from this package on a Mac (Swift 6.4.2): one `<Target>.xctest` bundle each.
+        seen, problems = ts.check_output((FIXTURES / "swift-test-output.txt").read_text(), THREE)
+        self.assertEqual(COUNTS, seen)
         self.assertEqual([], problems)
 
-    def test_a_real_transcript_with_one_bundle_removed_is_a_problem(self):
-        out = (Path(__file__).resolve().parent / "fixtures/swift-test-output.txt").read_text()
-        _, problems = ts.check_output(out, ["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests", "NewTests"])
-        self.assertEqual(1, len(problems))
-        self.assertIn("NewTests", problems[0])
+    def test_the_transcript_from_githubs_macos_runner_is_read(self):
+        # The same step on macos-latest (run 47480050637): ONE bundle, `zen_store_cloudkit_scratchPackageTests.xctest`,
+        # holding all three targets. A parser keyed to per-target bundles read it as "ran nothing" and failed a green run.
+        seen, problems = ts.check_output((FIXTURES / "swift-test-output-ci.txt").read_text(), THREE)
+        self.assertEqual(COUNTS, seen)
+        self.assertEqual([], problems)
+
+    def test_a_real_transcript_missing_a_target_is_a_problem(self):
+        for name in ("swift-test-output.txt", "swift-test-output-ci.txt"):
+            with self.subTest(name):
+                _, problems = ts.check_output((FIXTURES / name).read_text(), THREE + ["NewTests"])
+                self.assertEqual(1, len(problems))
+                self.assertIn("NewTests", problems[0])
 
     def test_every_target_passing_is_clean(self):
         seen, problems = ts.check_output(good_output(AT=4, BT=32), ["AT", "BT"])
@@ -212,12 +223,12 @@ class Output(unittest.TestCase):
 
     def test_a_target_that_ran_zero_tests_is_a_problem(self):
         _, problems = ts.check_output(good_output(AT=0), ["AT"])
-        self.assertIn("ran 0 tests", problems[0])
-
-    def test_a_failed_bundle_is_a_problem(self):
-        out = "Test Suite 'AT.xctest' failed at x.\n\t Executed 4 tests, with 1 failures (1 unexpected) in 0.1 (0.1) seconds\n"
-        _, problems = ts.check_output(out, ["AT"])
         self.assertTrue(problems)
+
+    def test_a_failed_case_is_a_problem(self):
+        out = good_output(AT=2) + "Test Case '-[AT.AClass testBad]' failed (0.002 seconds).\n"
+        _, problems = ts.check_output(out, ["AT"])
+        self.assertEqual(["AT: a test case failed"], problems)
 
 
 class Run(unittest.TestCase):

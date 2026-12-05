@@ -17,8 +17,8 @@ by being declared, and a new test target that DOES need Flutter, which this cann
 task rather than being skipped. The same goes for a directory under `Tests/` the manifest never
 declares (SwiftPM would ignore it) and a target whose sources cannot be copied.
 
-**Nothing passes vacuously.** After the run, the XCTest output must show every test target's bundle
-passing with at least one test executed; a target that ran no tests, or is missing from the output,
+**Nothing passes vacuously.** After the run, the XCTest output must show at least one passing test case
+for every test target and no failing one; a target that ran no tests, or is missing from the output,
 fails. A non-macOS host announces a skip and exits 0 (the package imports CloudKit and Security, so
 no other host can build it); a Mac without `swift` fails, because that is a broken toolchain, not
 a different host.
@@ -277,28 +277,26 @@ def write_scratch(package: Path, scratch: Path, tools: str, platforms: str, copy
         shutil.copytree(package / sub / t.name, scratch / sub / t.name)
 
 
-# `Test Suite 'ZenRecordNamesTests.xctest' passed at ...` is followed, two lines on, by
-# `Executed 4 tests, with 0 failures (0 unexpected) in ...`.
-BUNDLE = re.compile(
-    r"Test Suite '(\w+)\.xctest' (passed|failed).*?\n\s*Executed (\d+) tests?, with (\d+) failures?",
-    re.DOTALL,
-)
+# `Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testX]' passed (0.001 seconds).` The part before
+# the dot is the module, which is the test target's name. The suite lines are NOT used: SwiftPM prints one
+# `<Target>.xctest` bundle per target with some Xcodes and a single `<package>Tests.xctest` holding every
+# target with others (GitHub's macos-latest does the second), while the case lines read the same in both.
+CASE = re.compile(r"^Test Case '-\[(\w+)\.\w+ [^\]]+\]' (passed|failed)", re.MULTILINE)
 
 
 def check_output(output: str, tests: List[str]) -> "tuple[Dict[str, int], List[str]]":
-    """`(tests_run_per_target, problems)`: each test target must have a passed bundle with tests."""
+    """`(passed_cases_per_target, problems)`: each test target must have run, and passed, every case."""
     seen: Dict[str, int] = {}
     problems: List[str] = []
-    for name, verdict, executed, failures in BUNDLE.findall(output):
-        if verdict != "passed" or int(failures) != 0:
-            problems.append(f"{name}: {verdict}, {failures} failures")
-        seen[name] = int(executed)
+    for module, verdict in CASE.findall(output):
+        if verdict == "passed":
+            seen[module] = seen.get(module, 0) + 1
+        else:
+            problems.append(f"{module}: a test case failed")
     for name in tests:
-        if name not in seen:
-            problems.append(f"{name}: swift test printed no result for it")
-        elif seen[name] == 0:
-            problems.append(f"{name}: ran 0 tests")
-    return seen, problems
+        if seen.get(name, 0) == 0:
+            problems.append(f"{name}: swift test showed no passing test case for it")
+    return {n: seen.get(n, 0) for n in tests}, sorted(set(problems))
 
 
 def remove_scratch(scratch: Path) -> List[str]:

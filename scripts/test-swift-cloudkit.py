@@ -55,7 +55,7 @@ class Target:
     is_test: bool
     deps: List[str] = field(default_factory=list)  # names of targets in this package
     names_flutter: bool = False  # it lists the FlutterFramework product itself
-    uses_path: bool = False  # it sets `path:`, which the copy below does not follow
+    unsupported: List[str] = field(default_factory=list)  # what the scratch manifest would drop
 
 
 def _balanced(src: str, open_at: int) -> str:
@@ -78,6 +78,32 @@ def _balanced(src: str, open_at: int) -> str:
                 return src[open_at + 1 : i]
         i += 1
     raise ScratchError("Package.swift has an unbalanced bracket; cannot read its targets")
+
+
+def _top_level_labels(body: str) -> List[str]:
+    """The argument labels of a call body (`name`, `dependencies`, `swiftSettings`...), top level only."""
+    labels: List[str] = []
+    depth = 0
+    start = 0
+    i = 0
+    n = len(body)
+    while i <= n:
+        c = body[i] if i < n else ","
+        if c == '"':
+            i += 1
+            while i < n and body[i] != '"':
+                i += 2 if body[i] == "\\" else 1
+        elif c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "," and depth == 0:
+            m = re.match(r"\s*(\w+)\s*:", body[start:i])
+            if m:
+                labels.append(m.group(1))
+            start = i + 1
+        i += 1
+    return labels
 
 
 def _strip_comments(src: str) -> str:
@@ -117,16 +143,21 @@ def parse_manifest(manifest: str) -> "tuple[str, str, List[Target]]":
             raise ScratchError("a target in Package.swift has no literal name")
         deps_m = re.search(r"\bdependencies:\s*\[", body)
         deps_text = _balanced(body, deps_m.end() - 1) if deps_m else ""
-        # A product dependency names a package, not a target; only a bare string is a target here.
-        names_flutter = FLUTTER_PRODUCT in deps_text
-        bare = re.sub(r"\.\w+\((?:[^()]|\([^()]*\))*\)", "", deps_text)
+        # Only `name` and `dependencies` reach the scratch manifest, so anything else a target sets
+        # (compile settings, resources, excludes, a path) would run under different conditions from
+        # the real build; a dependency that is not a bare target name or the Flutter product is
+        # dropped just the same.
+        unsupported = [k for k in _top_level_labels(body) if k not in ("name", "dependencies")]
+        names_flutter = bool(re.search(r'\.product\(\s*name:\s*"%s"' % FLUTTER_PRODUCT, deps_text))
+        rest = re.sub(r'\.product\(\s*name:\s*"%s"[^)]*\)' % FLUTTER_PRODUCT, "", deps_text)
+        unsupported += [f"dependency {d}" for d in re.findall(r"\.\w+\([^)]*\)", rest)]
         targets.append(
             Target(
                 name=name.group(1),
                 is_test=m.group(1) == "testTarget",
-                deps=re.findall(r'"([^"]+)"', bare),
+                deps=re.findall(r'"([^"]+)"', re.sub(r"\.\w+\([^)]*\)", "", deps_text)),
                 names_flutter=names_flutter,
-                uses_path=bool(re.search(r"\bpath:", re.sub(r"\.package\([^)]*\)", "", body))),
+                unsupported=unsupported,
             )
         )
     if not targets:
@@ -182,8 +213,13 @@ def plan(package: Path, targets: List[Target]) -> "tuple[List[Target], List[str]
             "and say how in the package README; it is not skipped quietly."
         )
     for t in needed.values():
-        if t.uses_path:
-            raise ScratchError(f"target {t.name} sets `path:`, which the scratch copy does not follow")
+        if t.unsupported:
+            raise ScratchError(
+                f"target {t.name} sets " + ", ".join(t.unsupported) + ", which the scratch manifest "
+                "does not carry over, so it would be tested under conditions the real build does not "
+                "use. Teach scripts/test-swift-cloudkit.py to carry it, or keep it out of a "
+                "Flutter-free target."
+            )
         src = package / ("Tests" if t.is_test else "Sources") / t.name
         if not src.is_dir():
             raise ScratchError(f"target {t.name} has no directory at {src.relative_to(package)}")

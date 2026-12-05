@@ -40,7 +40,7 @@ def make_package(root: Path, manifest_text: str, dirs: "list[str]") -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "Package.swift").write_text(manifest_text)
     for d in dirs:
-        (root / d).mkdir(parents=True)
+        (root / d).mkdir(parents=True, exist_ok=True)
         (root / d / "X.swift").write_text("")
     return root
 
@@ -109,6 +109,41 @@ class Planning(unittest.TestCase):
             self.plan(text, ["Sources/A", "Sources/F", "Tests/ATests", "Tests/FTests"])
         self.assertIn("FTests", str(cm.exception))
 
+    def test_settings_a_scratch_manifest_would_drop_fail(self):
+        for extra in (
+            'swiftSettings: [.define("X")]',
+            'resources: [.process("r.json")]',
+            'exclude: ["a.swift"]',
+            'linkerSettings: [.linkedFramework("Security")]',
+            'path: "elsewhere"',
+        ):
+            with self.subTest(extra=extra):
+                text = manifest(
+                    '        .target(name: "A", %s)' % extra,
+                    '        .testTarget(name: "ATests", dependencies: ["A"])',
+                )
+                with self.assertRaises(ts.ScratchError) as cm:
+                    self.plan(text, ["Sources/A", "Tests/ATests"])
+                self.assertIn(extra.split(":")[0], str(cm.exception))
+
+    def test_a_dependency_other_than_a_target_name_fails(self):
+        text = manifest(
+            '        .target(name: "A", dependencies: [.product(name: "Other", package: "Other")])',
+            '        .testTarget(name: "ATests", dependencies: ["A"])',
+        )
+        with self.assertRaises(ts.ScratchError) as cm:
+            self.plan(text, ["Sources/A", "Tests/ATests"])
+        self.assertIn("Other", str(cm.exception))
+
+    def test_settings_on_a_target_no_test_reaches_are_not_a_problem(self):
+        text = manifest(
+            '        .target(name: "A")',
+            '        .testTarget(name: "ATests", dependencies: ["A"])',
+            '        .target(name: "Plugin", dependencies: ["A"], resources: [.process("p.xcprivacy")])',
+        )
+        _, tests = self.plan(text, ["Sources/A", "Tests/ATests"])
+        self.assertEqual(["ATests"], tests)
+
     def test_flutter_reached_through_another_target_still_fails(self):
         text = manifest(
             '        .target(name: "F", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")])',
@@ -135,6 +170,21 @@ class Planning(unittest.TestCase):
 
 
 class Output(unittest.TestCase):
+    def test_a_real_swift_test_transcript_is_read(self):
+        # fixtures/swift-test-output.txt is `swift test` output from this package (Swift 6.4.2): SwiftPM runs
+        # each XCTest target as its own "All tests" run, and the Swift Testing runner then reports three
+        # empty runs. The ZenCloudKitAccessTests case lines are elided; its bundle lines are real.
+        out = (Path(__file__).resolve().parent / "fixtures/swift-test-output.txt").read_text()
+        seen, problems = ts.check_output(out, ["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests"])
+        self.assertEqual({"ZenCloudKitAccessTests": 32, "ZenDeliveryLedgerTests": 4, "ZenRecordNamesTests": 4}, seen)
+        self.assertEqual([], problems)
+
+    def test_a_real_transcript_with_one_bundle_removed_is_a_problem(self):
+        out = (Path(__file__).resolve().parent / "fixtures/swift-test-output.txt").read_text()
+        _, problems = ts.check_output(out, ["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests", "NewTests"])
+        self.assertEqual(1, len(problems))
+        self.assertIn("NewTests", problems[0])
+
     def test_every_target_passing_is_clean(self):
         seen, problems = ts.check_output(good_output(AT=4, BT=32), ["AT", "BT"])
         self.assertEqual({"AT": 4, "BT": 32}, seen)

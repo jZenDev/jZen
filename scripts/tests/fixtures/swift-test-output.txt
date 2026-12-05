@@ -1,0 +1,53 @@
+Test Suite 'All tests' started at 2026-12-05 04:47:53.401.
+Test Suite 'ZenRecordNamesTests.xctest' started at 2026-12-05 04:47:53.407.
+Test Suite 'ZenRecordNamesTests' started at 2026-12-05 04:47:53.407.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testAnotherKeyGivesAnotherName]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testAnotherKeyGivesAnotherName]' passed (0.001 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNameIsStableAcrossDevicesAndDistinctPerName]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNameIsStableAcrossDevicesAndDistinctPerName]' passed (0.000 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNoCollectionOrIdAppearsInARecordID]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testNoCollectionOrIdAppearsInARecordID]' passed (0.001 seconds).
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testSystemFieldsCarryASaveOnlyOfTheirOwnRecord]' started.
+Test Case '-[ZenRecordNamesTests.ZenRecordNamesTests testSystemFieldsCarryASaveOnlyOfTheirOwnRecord]' passed (0.000 seconds).
+Test Suite 'ZenRecordNamesTests' passed at 2026-12-05 04:47:53.409.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'ZenRecordNamesTests.xctest' passed at 2026-12-05 04:47:53.409.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'All tests' passed at 2026-12-05 04:47:53.409.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.008) seconds
+Test Suite 'All tests' started at 2026-12-05 04:47:53.661.
+Test Suite 'ZenDeliveryLedgerTests.xctest' started at 2026-12-05 04:47:53.667.
+Test Suite 'ZenDeliveryLedgerTests' started at 2026-12-05 04:47:53.667.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAChangeDartTookLeavesTheStateToBeSaved]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAChangeDartTookLeavesTheStateToBeSaved]' passed (0.001 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAfterALossOnlyFailuresAreReported]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAfterALossOnlyFailuresAreReported]' passed (0.000 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testALaterChangeDoesNotUndoALoss]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testALaterChangeDoesNotUndoALoss]' passed (0.000 seconds).
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAnyOtherReplyStopsTheStateBeingSaved]' started.
+Test Case '-[ZenDeliveryLedgerTests.ZenDeliveryLedgerTests testAnyOtherReplyStopsTheStateBeingSaved]' passed (0.000 seconds).
+Test Suite 'ZenDeliveryLedgerTests' passed at 2026-12-05 04:47:53.668.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'ZenDeliveryLedgerTests.xctest' passed at 2026-12-05 04:47:53.668.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'All tests' passed at 2026-12-05 04:47:53.668.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.007) seconds
+Test Suite 'All tests' started at 2026-12-05 04:47:53.908.
+Test Suite 'ZenCloudKitAccessTests.xctest' started at 2026-12-05 04:47:53.913.
+[... the 32 ZenCloudKitAccessTests case and suite lines elided here ...]
+Test Suite 'ZenCloudKitAccessTests.xctest' passed at 2026-12-05 04:47:55.505.
+	 Executed 32 tests, with 0 failures (0 unexpected) in 1.589 (1.592) seconds
+Test Suite 'All tests' passed at 2026-12-05 04:47:55.505.
+	 Executed 32 tests, with 0 failures (0 unexpected) in 1.589 (1.597) seconds
+◇ Test run started.
+↳ Testing Library Version: 2403
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2403
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2403
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

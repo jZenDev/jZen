@@ -7,6 +7,7 @@ All notable changes to this package will be documented in this file.
 - On Apple platforms an unchecked `ZenCheckboxRow` box and an unchosen `ZenRadioGroup` radio are
   outlined in the theme's `outline` colour, at least 3:1 against the page; it was cupertino_ui's pale
   grey, about 1.5:1.
+- The Cupertino sheet (iOS, `showAdaptivePresentation`) keeps its content out of the safe area at the sides and the bottom: on a landscape iPhone nothing sits under the notch (47 px at each side) or the home indicator, and a portrait sheet now keeps its content above the home indicator (34 px) where it used to run under it. The sheet's `systemBackground` still runs to the edges, so a full-page caller with its own page colour (the PIN screens) shows a strip of it under that colour. A Material sheet and both dialogs are unchanged (#328).
 - `ZenRadioGroup` accepts a single option (it asserted at least two), because a list that comes from
   data may hold one. An empty list is still refused.
 - `ZenRadioGroup` puts its name on the semantics node that has the radio group role; that node was

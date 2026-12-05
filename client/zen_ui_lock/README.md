@@ -26,6 +26,8 @@ showZenPinSetup(context, lock)      // change the PIN
 
 `ZenLockGate` goes in `builder`, above the navigator, so every route is covered.
 
+`showZenPinSetup` and the other PIN screens open in a `showAdaptivePresentation` sheet, which on iOS keeps them clear of the notch and the home indicator. The sheet's own colour runs to the edges, so a PIN page that paints its own colour shows a strip of the sheet's colour under it.
+
 ## 🔐 What it does
 
 - **Starts locked** when a PIN is set, and **locks again** after the app has been in the

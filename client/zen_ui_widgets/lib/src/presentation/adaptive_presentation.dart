@@ -28,6 +28,12 @@ import 'presenters.dart';
 /// barrier, dismissal), so the same content looks at home on every platform without the caller
 /// branching on any of it.
 ///
+/// A sheet keeps [builder]'s content clear of the notch and the home indicator, so the content
+/// adds no safe-area padding of its own. The sheet's own surface colour runs to the edges, so a
+/// full-page caller that paints its own background (the PIN screens, say) shows a strip of that
+/// surface colour under its page colour where the safe area is; give the content the surface
+/// colour, or accept the strip.
+///
 /// ```dart
 /// final saved = await showAdaptivePresentation<bool>(
 ///   context,

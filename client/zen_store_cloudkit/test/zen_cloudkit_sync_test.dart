@@ -271,6 +271,23 @@ void main() {
     await sync.stop();
   });
 
+  test('a Keychain key Swift could not load is the named issue, not other', () async {
+    final local = await store('a');
+    final sync = (await ZenCloudKitSync.start(local)).dataOrNull!;
+
+    await fromSwift('status', {
+      'state': 'unavailable',
+      'issue': 'keychainUnavailable',
+      'message': 'the record-name key could not be read or saved (OSStatus -25308)',
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(sync.status.state, ZenSyncState.unavailable);
+    expect(sync.status.issue, ZenSyncIssue.keychainUnavailable);
+    expect(sync.status.message, contains('-25308'));
+    await sync.stop();
+  });
+
   test('a reset of the cloud copy marks everything to be sent again', () async {
     final local = await store('a');
     await items(local).put('1', Api(name: 'x'));

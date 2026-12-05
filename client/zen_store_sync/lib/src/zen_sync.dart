@@ -44,9 +44,20 @@ abstract final class ZenSync {
   ///   [syncKey] is the 32-byte key paired devices share, null on a device not yet paired (the
   ///   transport then reports `notPaired`).
   ///
-  /// Fails with a [ZenValidationError] when the build's combination is refused (the web, an
-  /// unknown platform, `ZEN_SYNC=cloudkit` off Apple) or when what the chosen transport needs was
-  /// not passed. Never returns a transport that silently does nothing.
+  /// Never returns a transport that silently does nothing. **Every failure carries one code** in
+  /// `ZenError.internalData['code']`, from this closed set ([ZenSyncStartCode]); an application
+  /// words each in its own languages and never shows `ZenError.message`:
+  ///
+  /// | Code | Error class | Cause |
+  /// |---|---|---|
+  /// | `sync.refused_by_build` | [ZenValidationError] | This build can never sync: the web, an unknown platform, `ZEN_SYNC=cloudkit` off Apple, a release build carrying `ZEN_SYNC`, or `ZEN_SYNC=folder` without `ZEN_SYNC_FOLDER`. |
+  /// | `sync.needs_folder` | [ZenValidationError] | The shared folder is the transport and no [sharedFolder] was passed: the person has not chosen one. |
+  /// | `sync.key_invalid` | [ZenValidationError] | The stored [syncKey] is not 32 bytes: it is damaged, and the device is paired again. |
+  /// | `sync.cloudkit_not_entitled` | [ZenUnknownError] | The app is not signed for CloudKit or its container (ADR-090). |
+  /// | `sync.unavailable` | [ZenNotFoundError], [ZenUnknownError] or [ZenStorageError] | The transport cannot run here and none of the above says why: CloudKit without its plugin, the platform refusing the start, or a `ZEN_SYNC=folder` directory that cannot be created. |
+  ///
+  /// No iCloud account is not a failure of the start: sync starts and [ZenSyncTransport.status]
+  /// says [ZenSyncIssue.noAccount].
   static Future<ZenResult<ZenSyncTransport>> start(
     ZenStore store, {
     String? cloudKitContainerId,
@@ -92,8 +103,12 @@ abstract final class ZenSync {
     }
   }
 
-  static Future<ZenResult<ZenSyncTransport>> _refused(ZenSyncPlan plan) async =>
-      ZenResult.err(ZenValidationError(plan.refusal ?? 'No sync transport is chosen.'));
+  static Future<ZenResult<ZenSyncTransport>> _refused(ZenSyncPlan plan) async => ZenResult.err(
+    ZenValidationError(
+      plan.refusal ?? 'No sync transport is chosen.',
+      internalData: const {'code': ZenSyncStartCode.refusedByBuild},
+    ),
+  );
 
   static Future<ZenResult<ZenSyncTransport>> _cloudKit(
     ZenStore store,
@@ -111,6 +126,7 @@ abstract final class ZenSync {
         ZenValidationError(
           'Syncing through the shared folder needs `sharedFolder`: how the folder the person '
           'chose is reached.',
+          internalData: {'code': ZenSyncStartCode.needsFolder},
         ),
       );
     }
@@ -122,6 +138,7 @@ abstract final class ZenSync {
       return const ZenResult.err(
         ZenValidationError(
           'ZEN_SYNC=folder needs ZEN_SYNC_FOLDER, an absolute path every syncing build shares.',
+          internalData: {'code': ZenSyncStartCode.refusedByBuild},
         ),
       );
     }

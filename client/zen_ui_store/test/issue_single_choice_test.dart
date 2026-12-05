@@ -123,4 +123,28 @@ void main() {
       throwsA(isA<AssertionError>()),
     );
   });
+
+  test('a choice action is built at run time, a plain and a text one can be const', () {
+    Future<ZenResult<Object?>> run(String id) async => ZenResult.ok(id);
+
+    // `const ZenIssueAction.choose(...)` cannot compile (the empty-list assert reads `length`),
+    // so the choice kinds are plain constructors; the kinds without an assert stay `const`.
+    final viaFactory = ZenIssueAction.choose(label: 'c', choices: [('1', 'one')], run: run);
+    final direct = ZenChoiceIssueAction(label: 'c', choices: [('1', 'one')], run: run);
+    expect(viaFactory, isA<ZenChoiceIssueAction>());
+    expect(direct.choices, [('1', 'one')]);
+    expect(
+      () => ZenChoiceIssueAction(label: 'c', choices: <(String, String)>[], run: run),
+      throwsA(isA<AssertionError>()),
+    );
+
+    const plain = ZenIssueAction(label: 'p', run: _none);
+    const text = ZenIssueAction.text(label: 't', fieldLabel: 'f', run: _text);
+    expect(plain, isA<ZenPlainIssueAction>());
+    expect(text, isA<ZenTextIssueAction>());
+  });
 }
+
+Future<ZenResult<Object?>> _none() async => const ZenResult.ok(null);
+
+Future<ZenResult<Object?>> _text(String text) async => ZenResult.ok(text);

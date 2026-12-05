@@ -388,6 +388,7 @@ void main() {
       );
 
       expect(result.errorOrNull, isA<ZenValidationError>());
+      expect(result.errorOrNull!.internalData?['code'], ZenSyncStartCode.keyInvalid);
     });
   });
 

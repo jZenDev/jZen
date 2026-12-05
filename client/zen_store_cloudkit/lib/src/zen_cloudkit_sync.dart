@@ -29,6 +29,10 @@ import 'package:zen_store/zen_store.dart';
 final class ZenCloudKitSync implements ZenSyncTransport {
   static const MethodChannel _channel = MethodChannel('zen_store_cloudkit');
 
+  /// The platform error code the plugin answers `start` with when the app is not signed for the
+  /// container (ADR-090).
+  static const String _notEntitled = 'not_entitled';
+
   final ZenStore _store;
   final Duration? _retryEvery;
   final StreamController<ZenSyncStatus> _statusChanges =
@@ -70,10 +74,12 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   /// container when null), in the record zone [zone]. A change the store could not write is tried
   /// again every [retryEvery] (null: only at [syncNow] and at a local write, as a test wants).
   ///
-  /// Fails with a [ZenNotFoundError] on a platform that is not iOS or macOS, and with a
-  /// [ZenUnknownError] naming the cause when the app is not signed for the container (ADR-090):
+  /// Fails with a [ZenNotFoundError] on a platform that is not iOS or macOS (code
+  /// [ZenSyncStartCode.unavailable]), and with a [ZenUnknownError] naming the cause when the app is
+  /// not signed for the container (ADR-090; code [ZenSyncStartCode.cloudKitNotEntitled]):
   /// no CloudKit in its iCloud services entitlement, [containerId] not among the containers
   /// listed, no container listed at all, or, for the default container, no application identifier.
+  /// Any other refusal by the platform is a [ZenUnknownError] coded [ZenSyncStartCode.unavailable].
   /// A missing iCloud account is not a failure here: sync starts, and [status] says why it is
   /// waiting.
   static Future<ZenResult<ZenCloudKitSync>> start(
@@ -101,13 +107,24 @@ final class ZenCloudKitSync implements ZenSyncTransport {
       _channel.setMethodCallHandler(null);
       await sync._erasures?.cancel();
       return const ZenResult.err(
-        ZenNotFoundError('CloudKit sync is available only on iOS and macOS.'),
+        ZenNotFoundError(
+          'CloudKit sync is available only on iOS and macOS.',
+          internalData: {'code': ZenSyncStartCode.unavailable},
+        ),
       );
     } on PlatformException catch (e, stack) {
       _channel.setMethodCallHandler(null);
       await sync._erasures?.cancel();
       return ZenResult.err(
-        ZenUnknownError('CloudKit sync could not start: ${e.message}', stackTrace: stack),
+        ZenUnknownError(
+          'CloudKit sync could not start: ${e.message}',
+          internalData: {
+            'code': e.code == _notEntitled
+                ? ZenSyncStartCode.cloudKitNotEntitled
+                : ZenSyncStartCode.unavailable,
+          },
+          stackTrace: stack,
+        ),
       );
     }
     sync._unsent = store.unsentChanges.listen((names) {

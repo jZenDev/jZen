@@ -6,6 +6,7 @@
 /// - [ZenConflict]: edits that cannot both be kept, waiting for a person to choose
 /// - [ZenMergePolicy]: a field that merges on its own when two devices record the same intent
 /// - [ZenSyncTransport]: what carries records between devices (`zen_store_cloudkit` in release)
+/// - [ZenSyncStartCode]: why a transport did not start, as the closed set of codes a failure carries
 /// - [ZenPairing]: the code that hands the sync key to a new device, typed or as a QR code
 /// - [ZenFolderCloud]: a CloudKit stand-in in a folder, for development without an Apple account
 ///
@@ -22,4 +23,5 @@ export 'src/zen_proto_fields.dart' show ZenPresence;
 export 'src/zen_storage_error.dart';
 export 'src/zen_store.dart';
 export 'src/zen_sync_report.dart';
+export 'src/zen_sync_start_code.dart';
 export 'src/zen_sync_transport.dart';

@@ -34,6 +34,9 @@ final sync = await ZenSharedFolderSync.start(
 // ZenSyncStatusBanner(transport: sync.dataOrNull!) shows why it stopped, if it did.
 ```
 
+A `syncKey` that is not 32 bytes is a damaged key: `start` answers a `ZenValidationError` coded
+`sync.key_invalid` (`ZenSyncStartCode`, in `zen_store`), and the device is paired again.
+
 `ZenFolderAccess` is the seam: `dart:io` on desktop, the Storage Access Framework on Android
 (ADR-076 records the choice of plugin and what is not yet verified on a device).
 

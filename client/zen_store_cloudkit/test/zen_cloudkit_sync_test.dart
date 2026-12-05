@@ -140,11 +140,23 @@ void main() {
         'CloudKit sync could not start: no CloudKit entitlement',
       ),
     );
+    expect(result.errorOrNull!.internalData?['code'], ZenSyncStartCode.cloudKitNotEntitled);
     // Nothing more is asked of a sync that is not there, and the store works on without it.
     await items(local).put('2', Api(name: 'y'));
     await turns();
     expect(sent.map((call) => call.method), ['start']);
     expect(local.unsent, {'items:1', 'items:2'});
+  });
+
+  test('any other refusal by the platform is sync.unavailable', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'something_else', message: 'the engine would not start');
+    });
+
+    final result = await ZenCloudKitSync.start(await store('a'));
+
+    expect(result.errorOrNull, isA<ZenUnknownError>());
+    expect(result.errorOrNull!.internalData?['code'], ZenSyncStartCode.unavailable);
   });
 
   test('a local write is handed to the engine at once', () async {
@@ -294,7 +306,10 @@ void main() {
   test('on a platform without the plugin, start says CloudKit is not available', () async {
     messenger.setMockMethodCallHandler(channel, null);
 
-    expect((await ZenCloudKitSync.start(await store('a'))).errorOrNull, isA<ZenNotFoundError>());
+    final error = (await ZenCloudKitSync.start(await store('a'))).errorOrNull;
+
+    expect(error, isA<ZenNotFoundError>());
+    expect(error!.internalData?['code'], ZenSyncStartCode.unavailable);
   });
 
   test('erasing everywhere erases the store, then asks iCloud to erase its zone', () async {

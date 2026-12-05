@@ -84,6 +84,9 @@ final class ZenSharedFolderSync implements ZenSyncTransport {
   /// been paired: the transport then reports [ZenSyncIssue.notPaired] and touches nothing. Start a
   /// new transport once pairing has given it the key.
   ///
+  /// Fails with a [ZenValidationError] coded [ZenSyncStartCode.keyInvalid] when [syncKey] is not 32
+  /// bytes: a damaged key is not treated as "not paired", so the device is paired again.
+  ///
   /// Changes are found every [pollEvery] and, when [watch] is set and the platform has a watcher,
   /// within [watchDebounce] of the folder changing.
   ///
@@ -99,7 +102,12 @@ final class ZenSharedFolderSync implements ZenSyncTransport {
     Duration watchDebounce = const Duration(milliseconds: 500),
   }) async {
     if (syncKey != null && syncKey.length != 32) {
-      return ZenResult.err(ZenValidationError('A sync key is 32 bytes, not ${syncKey.length}.'));
+      return ZenResult.err(
+        ZenValidationError(
+          'A sync key is 32 bytes, not ${syncKey.length}.',
+          internalData: const {'code': ZenSyncStartCode.keyInvalid},
+        ),
+      );
     }
     final cipher = syncKey == null ? null : await ZenSharedFolderCipher.derive(syncKey);
     final sync = ZenSharedFolderSync._(store, access, cipher, watchDebounce);

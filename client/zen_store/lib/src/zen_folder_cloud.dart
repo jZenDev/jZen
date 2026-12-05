@@ -8,6 +8,7 @@ import 'package:zen_core/zen_core.dart';
 import 'zen_storage_error.dart';
 import 'zen_store.dart';
 import 'zen_store_log.dart';
+import 'zen_sync_start_code.dart';
 import 'zen_sync_transport.dart';
 
 /// A stand-in for CloudKit in a folder on disk, for developing and testing a Local application
@@ -49,6 +50,9 @@ final class ZenFolderCloud implements ZenSyncTransport {
   /// A null [pollEvery] switches off polling only. A running transport still syncs the moment a
   /// record becomes unsent, so it does not make a device offline; a test that needs one offline
   /// between its syncs starts the transport, calls [syncNow] and [stop]s it.
+  ///
+  /// Fails with a [ZenStorageError] coded [ZenSyncStartCode.unavailable] when [folder] cannot be
+  /// created.
   static Future<ZenResult<ZenFolderCloud>> start(
     ZenStore store,
     Directory folder, {
@@ -58,7 +62,11 @@ final class ZenFolderCloud implements ZenSyncTransport {
       await Directory(_join(folder.path, 'records')).create(recursive: true);
     } on FileSystemException catch (e, stack) {
       return ZenResult.err(
-        ZenStorageError('Cannot use ${folder.path} as a sync folder: $e', stackTrace: stack),
+        ZenStorageError(
+          'Cannot use ${folder.path} as a sync folder: $e',
+          internalData: const {'code': ZenSyncStartCode.unavailable},
+          stackTrace: stack,
+        ),
       );
     }
     final cloud = ZenFolderCloud._(store, folder);

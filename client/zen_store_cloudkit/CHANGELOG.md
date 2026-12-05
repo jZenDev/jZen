@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `ZenCloudKitSync.start` codes a missing entitlement `sync.cloudkit_not_entitled` and a missing plugin or any other platform refusal `sync.unavailable` (`ZenSyncStartCode`); error classes are unchanged. No iCloud account stays a status (`ZenSyncIssue.noAccount`), not a start failure (ADR-094, #337).
+
 ## 0.1.0
 
 - Initial release. `ZenCloudKitSync`: `CKSyncEngine` against the user's private database, each

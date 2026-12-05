@@ -292,6 +292,16 @@ before a write, so editing one field does not version the others.
 - **Lost keys mean lost data.** If the user loses every device and their iCloud Keychain, nobody
   can read the data — the other face of nobody else being able to.
 
+## 🚦 Why a sync start failed
+
+`ZenSyncStartCode` is the closed set of strings a failed start carries in `ZenError.internalData['code']`:
+`sync.refused_by_build`, `sync.needs_folder`, `sync.key_invalid`, `sync.cloudkit_not_entitled`,
+`sync.unavailable`. Every transport (`ZenFolderCloud`, `zen_store_shared_folder`, `zen_store_cloudkit`)
+and `ZenSync.start` use it, and the error classes are unchanged. An application words each code in
+its own languages and never shows `error.message`. `ZenSyncStartCode.of(error)` reads the code
+(null when the error is not a start failure). A cause that arises while sync runs, such as no iCloud
+account, is a `ZenSyncIssue` on `status`, not a start failure.
+
 ## 🛟 When a file is damaged
 
 `ZenStore.open` refuses to open over a file it cannot decrypt — the wrong key, damage, tampering —

@@ -56,6 +56,23 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
+  /// The nodes, not merged into a parent, that say [text] — the whole tree, since the open
+  /// prompt hides the screen underneath, button included.
+  List<SemanticsNode> sayingOf(WidgetTester tester, String text) {
+    final saying = <SemanticsNode>[];
+    bool visit(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (!node.isMergedIntoParent && '${data.label} ${data.value}'.contains(text)) {
+        saying.add(node);
+      }
+      node.visitChildren(visit);
+      return true;
+    }
+
+    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+    return saying;
+  }
+
   testWidgets('the question is visible exactly once inside the prompt', (tester) async {
     await openPrompt(tester);
 
@@ -123,18 +140,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await openPrompt(tester);
 
-    // The whole tree: the open prompt hides the screen underneath, button included.
-    final saying = <SemanticsNode>[];
-    bool visit(SemanticsNode node) {
-      final data = node.getSemanticsData();
-      if (!node.isMergedIntoParent && '${data.label} ${data.value}'.contains(question)) {
-        saying.add(node);
-      }
-      node.visitChildren(visit);
-      return true;
-    }
-
-    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+    final saying = sayingOf(tester, question);
 
     expect(saying, hasLength(1));
     expect(saying.single.label, question);
@@ -144,5 +150,126 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     handle.dispose();
+  });
+
+  // A short landscape phone leaves little height, and a large text scale takes most of it: the
+  // action must still be completable. The presentation follows ZEN_PLATFORM at compile time, so
+  // each platform is this same matrix run under its own `--dart-define`.
+  group('on a short landscape screen at a large text scale', () {
+    const short = 'Move to account';
+    const long = 'Move every record of this deleted account to another one';
+    final sizes = [const Size(844, 390), const Size(667, 375), const Size(568, 320)];
+
+    for (final size in sizes) {
+      for (final scale in [2.0, 3.0]) {
+        for (final label in [short, long]) {
+          final cell =
+              '${size.width.toInt()}x${size.height.toInt()}, text ${scale.toInt()}x, '
+              '${label == short ? 'short' : 'long'} question';
+
+          testWidgets('$cell: read, choose, continue', (tester) async {
+            final handle = tester.ensureSemantics();
+            phone(tester, size, textScale: scale);
+            String? run;
+            await tester.pumpWidget(
+              conflictApp(
+                home: ZenIssueScreen(
+                  issue: ZenIssue(
+                    id: 'ask',
+                    title: 'Record has no account',
+                    description: 'Its account was deleted elsewhere.',
+                    actions: [
+                      ZenIssueAction.choose(
+                        label: label,
+                        choices: [for (var i = 1; i <= 3; i++) ('$i', 'Account $i')],
+                        run: (id) async {
+                          run = id;
+                          return const ZenResult.ok(null);
+                        },
+                      ),
+                    ],
+                  ),
+                  onDone: () {},
+                ),
+              ),
+            );
+            await tester.scrollUntilVisible(find.text(label), 100);
+            await tester.ensureVisible(find.text(label));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(label));
+            await tester.pumpAndSettle();
+            expect(find.byType(ZenIssueChoicePrompt), findsOne);
+
+            // The whole question can be read: its start sits in the prompt's viewport, and
+            // scrolling brings its end in as well.
+            final title = inPrompt(find.text(label));
+            final viewport = find.ancestor(of: title, matching: find.byType(Scrollable)).first;
+            final position = Scrollable.of(tester.element(title)).position;
+            position.jumpTo(0);
+            await tester.pump();
+            expect(
+              tester.getRect(title).top,
+              greaterThanOrEqualTo(tester.getRect(viewport).top),
+              reason: 'start of the question',
+            );
+            final hidden = tester.getRect(title).bottom - tester.getRect(viewport).bottom;
+            if (hidden > 0) {
+              position.jumpTo(hidden.clamp(0, position.maxScrollExtent));
+              await tester.pump();
+            }
+            expect(
+              tester.getRect(title).bottom,
+              lessThanOrEqualTo(tester.getRect(viewport).bottom),
+              reason: 'end of the question',
+            );
+            position.jumpTo(0);
+            await tester.pump();
+
+            // Announced once, as the radio group's name.
+            expect(sayingOf(tester, label), hasLength(1));
+
+            // The last candidate can be brought into view, tapped and confirmed.
+            for (final candidate in ['Account 1', 'Account 3']) {
+              await tester.ensureVisible(inPrompt(find.text(candidate)));
+              await tester.pumpAndSettle();
+              expect(inPrompt(find.text(candidate)).hitTestable(), findsOne, reason: candidate);
+            }
+            await tester.tap(inPrompt(find.text('Account 3')));
+            await tester.pumpAndSettle();
+
+            // Cancel is reachable as well, before Continue is used.
+            await tester.ensureVisible(inPrompt(find.text('Cancel')));
+            await tester.pumpAndSettle();
+            expect(inPrompt(find.text('Cancel')).hitTestable(), findsOne);
+
+            await tester.ensureVisible(inPrompt(find.text('Continue')));
+            await tester.pumpAndSettle();
+            await tester.tap(inPrompt(find.text('Continue')));
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(run, '3');
+            handle.dispose();
+          });
+        }
+
+        testWidgets(
+          '${size.width.toInt()}x${size.height.toInt()}, text ${scale.toInt()}x: Cancel closes '
+          'it without an answer',
+          (tester) async {
+            phone(tester, size, textScale: scale);
+            await openPrompt(tester);
+
+            await tester.ensureVisible(inPrompt(find.text('Cancel')));
+            await tester.pumpAndSettle();
+            await tester.tap(inPrompt(find.text('Cancel')));
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(find.byType(ZenIssueChoicePrompt), findsNothing);
+          },
+        );
+      }
+    }
   });
 }

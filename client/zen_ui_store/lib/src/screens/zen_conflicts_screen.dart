@@ -80,8 +80,11 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
     return [
       for (final MapEntry(key: device, value: sides) in byDevice.entries)
         sides.length == 1
-            ? labels.label(device, messages)
-            : messages.deviceWithVersions(labels.label(device, messages), sides.length),
+            ? labels.label(device, messages, fallbackName: sides.first.deviceName)
+            : messages.deviceWithVersions(
+                labels.label(device, messages, fallbackName: sides.first.deviceName),
+                sides.length,
+              ),
     ].join(' · ');
   }
 
@@ -132,8 +135,8 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
             ZenListRow(
               title: messages.bulkRowTitle(
                 sweep.included.length,
-                sweep.labels.label(sweep.first.$1, messages),
-                sweep.labels.label(sweep.second.$1, messages),
+                sweep.labels.label(sweep.first, messages),
+                sweep.labels.label(sweep.second, messages),
               ),
               subtitle: messages.bulkRowSubtitle,
               onTap: () => showZenDetail<void>(
@@ -152,6 +155,7 @@ class _ZenConflictsScreenState extends State<ZenConflictsScreen> {
                 context,
                 builder: (page) => ZenConflictResolveScreen(
                   conflict: conflict,
+                  labels: labels,
                   onResolved: () => Navigator.of(page).maybePop(),
                 ),
               ),

@@ -7,11 +7,16 @@ import 'zen_conflict_source.dart';
 ///
 /// A person can give two devices the same name, and every screen that names a device to choose
 /// between would then offer two identical buttons that keep different data. So devices that share
-/// a name are numbered, in the order of their ids: ids are the same on every device, so the same
-/// device is "iPhone #1" on the list, in the intro, on its button and on every other device the
-/// list is opened on. A name only one device has is shown as it is. The numbers are decided
-/// across every conflict listed, not within one sweep, so two sweeps over different same-named
-/// pairs never read the same.
+/// a name are numbered, in the order of their ids. Within one list of conflicts the same device is
+/// "iPhone #1" on the list row, in the intro, on its button and on the card of every record, and
+/// two sweeps over different same-named pairs never read alike, because the numbers are decided
+/// across every conflict listed, not within one sweep. A name only one device has is shown as it
+/// is.
+///
+/// The numbers are counted over the devices in the conflicts currently listed, so they can change
+/// when that list does: a new device of the same name, or the conflicts of one pair being settled,
+/// can renumber the others. A person who settles from a screen drawn before such a change is
+/// protected by the stale-choice check, never by the label.
 @internal
 final class ZenDeviceLabels {
   final Map<String, String> _names;
@@ -44,12 +49,16 @@ final class ZenDeviceLabels {
     return ZenDeviceLabels._(names, numbers);
   }
 
-  /// The device's own name, shared or not.
-  String name(String device) => _names[device]!;
+  /// Whether [device] is one of the devices these labels were made for.
+  bool knows(String device) => _names.containsKey(device);
 
   /// What the person reads for [device]: its name, numbered when another device has the same one.
-  String label(String device, StoreLocalizations messages) => switch (_numbers[device]) {
-    final number? => messages.deviceNumbered(name(device), number),
-    null => name(device),
-  };
+  /// A device the labels were not made for is shown by [fallbackName] alone.
+  String label(String device, StoreLocalizations messages, {String? fallbackName}) {
+    final name = _names[device] ?? fallbackName ?? '';
+    return switch (_numbers[device]) {
+      final number? => messages.deviceNumbered(name, number),
+      null => name,
+    };
+  }
 }

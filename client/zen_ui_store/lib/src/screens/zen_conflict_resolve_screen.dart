@@ -4,6 +4,7 @@ import 'package:zen_ui_widgets/zen_ui_widgets.dart';
 
 import '../l10n/generated/store_localizations.dart';
 import '../state/zen_conflict_source.dart';
+import '../state/zen_device_labels.dart';
 import '../widgets/zen_conflict_side_card.dart';
 
 /// Every version of one record in conflict, side by side, each with a button that keeps it.
@@ -20,7 +21,16 @@ class ZenConflictResolveScreen extends StatefulWidget {
   /// the meantime.
   final VoidCallback onResolved;
 
-  const ZenConflictResolveScreen({super.key, required this.conflict, required this.onResolved});
+  /// How the devices are named across the list this was opened from, so that a device is called
+  /// the same thing here as there. Made from this record alone when null.
+  final ZenDeviceLabels? labels;
+
+  const ZenConflictResolveScreen({
+    super.key,
+    required this.conflict,
+    required this.onResolved,
+    this.labels,
+  });
 
   @override
   State<ZenConflictResolveScreen> createState() => _ZenConflictResolveScreenState();
@@ -30,6 +40,9 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
   /// What is on screen: the conflict the screen was opened with, until a refused choice replaces
   /// it with what the store holds now.
   late ZenConflictView _conflict = widget.conflict;
+
+  /// The labels of the list, until a redraw brings a device they were not made for.
+  late ZenDeviceLabels _labels = widget.labels ?? ZenDeviceLabels.of([widget.conflict]);
   bool _busy = false;
   bool _failed = false;
   bool _changed = false;
@@ -70,6 +83,9 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
     switch (latest) {
       case ZenSuccess(data: final now?):
         _conflict = now;
+        if (now.sides.any((side) => !_labels.knows(side.device))) {
+          _labels = ZenDeviceLabels.of([now]);
+        }
         _changed = true;
         _redraws++;
       case ZenSuccess():
@@ -115,7 +131,11 @@ class _ZenConflictResolveScreenState extends State<ZenConflictResolveScreen> {
           ] else
             for (final side in _conflict.sides) ...[
               const SizedBox(height: 16),
-              ZenConflictSideCard(side: side, onKeep: _busy ? null : () => _keep(side)),
+              ZenConflictSideCard(
+                side: side,
+                deviceLabel: _labels.label(side.device, messages, fallbackName: side.deviceName),
+                onKeep: _busy ? null : () => _keep(side),
+              ),
             ],
         ],
       ),

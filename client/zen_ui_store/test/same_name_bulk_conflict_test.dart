@@ -62,7 +62,16 @@ void main() {
 
     expect(find.text('Settle all 2 changed on iPhone #1 and iPhone #2'), findsOneWidget);
     // Each record's own line calls the same two devices the same two things.
-    expect(find.text('iPhone #1 · iPhone #2'), findsNWidgets(2));
+    // The order they are listed in is the conflict's own (newest write first), so only the pair
+    // is fixed.
+    final lines = [
+      for (final text in tester.widgetList<Text>(find.textContaining(' · ')))
+        text.data!.split(' · '),
+    ];
+    expect(lines, hasLength(2));
+    for (final line in lines) {
+      expect(line.toSet(), {'iPhone #1', 'iPhone #2'});
+    }
 
     await tester.tap(find.textContaining('Settle all 2'));
     await tester.pumpAndSettle();
@@ -121,6 +130,36 @@ void main() {
     for (final id in ['r1', 'r2']) {
       expect(fixture.items('mac').get(id).dataOrNull?.version, 'B-$id');
     }
+  });
+
+  testWidgets('a record opened from the list heads each card with the number the list gave', (
+    tester,
+  ) async {
+    await setUp(tester);
+    await tester.pumpWidget(list('mac'));
+    await tester.tap(find.text('Record r1'));
+    await tester.pumpAndSettle();
+
+    // Both phones wrote under one name; "version 1 of 2" would have been whichever wrote last, so
+    // the cards carry the same numbers as the list row instead.
+    expect(find.textContaining(RegExp(r'version \d of \d')), findsNothing);
+    for (final phone in ['phone A', 'phone B']) {
+      final card = find.ancestor(
+        of: find.textContaining('${numbered(phone)}, '),
+        matching: find.byType(ZenConflictSideCard),
+      );
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Keep this version')), findsOneWidget);
+    }
+
+    // The card numbered for phone B keeps phone B's value, whichever order the cards are in.
+    final cardB = find.ancestor(
+      of: find.textContaining('${numbered('phone B')}, '),
+      matching: find.byType(ZenConflictSideCard),
+    );
+    await tapAndWrite(tester, find.descendant(of: cardB, matching: find.text('Keep this version')));
+    await tester.runAsync(fixture.syncAll);
+    expect(fixture.items('mac').get('r1').dataOrNull?.version, 'B-r1');
   });
 
   testWidgets('two sweeps over different same-named pairs never read alike', (tester) async {

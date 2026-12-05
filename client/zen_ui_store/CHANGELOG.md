@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Devices that share a name are numbered ("iPhone #1", "iPhone #2") on the conflict list, when settling many records at once, and on the record screen, so two choices never read alike; the same device keeps its number across them. A card's "version n of m" now counts only one device's own versions (#310).
 - The conflict screens show every version, including several from one device: cards under one name are numbered, the list names a device once with its number of versions, and settling many records at once leaves a record with several versions from one device to the person (ADR-089, #286).
 - A choice on `ZenConflictResolveScreen` is no longer saved over a version it never showed: if a sync changed or settled the record since the screen was drawn, nothing is written, and the screen says so and redraws (#286).
 - `ZenIssueAction.choose` (a choice among candidates) and `ZenIssueAction.text` (a short text): `ZenIssueScreen` asks for the input itself and calls `run` only when the person confirms; cancelling runs nothing.

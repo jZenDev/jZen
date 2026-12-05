@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show Tristate;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,3 +119,41 @@ bool isRinged(WidgetTester tester, Finder of) => find
     )
     .evaluate()
     .isNotEmpty;
+
+/// The strongest contrast, against [background], of any pixel inside [control]'s rectangle, read
+/// from what is actually painted. A control's outline is drawn by a package's painter, so no
+/// widget-tree property says how visible it is; only the pixels do.
+///
+/// [boundary] finds a `RepaintBoundary` that contains [control] and paints nothing but
+/// [background] behind it, so every pixel read is opaque and `contrastRatio` applies. It renders at
+/// 3x so a hairline outline is measured at the width a phone shows it.
+Future<double> strongestContrast(
+  WidgetTester tester, {
+  required Finder boundary,
+  required Finder control,
+  required Color background,
+}) async {
+  const double pixelRatio = 3;
+  final RenderRepaintBoundary render = tester.renderObject<RenderRepaintBoundary>(boundary);
+  final Rect rect = tester.getRect(control).shift(-tester.getTopLeft(boundary));
+  final double? best = await tester.runAsync<double>(() async {
+    final ui.Image image = await render.toImage(pixelRatio: pixelRatio);
+    final ByteData data = (await image.toByteData())!;
+    double strongest = 1;
+    for (int y = (rect.top * pixelRatio).floor(); y < (rect.bottom * pixelRatio).ceil(); y++) {
+      for (int x = (rect.left * pixelRatio).floor(); x < (rect.right * pixelRatio).ceil(); x++) {
+        final int i = (y * image.width + x) * 4;
+        final Color pixel = Color.fromARGB(
+          255,
+          data.getUint8(i),
+          data.getUint8(i + 1),
+          data.getUint8(i + 2),
+        );
+        strongest = math.max(strongest, contrastRatio(pixel, background));
+      }
+    }
+    image.dispose();
+    return strongest;
+  });
+  return best!;
+}

@@ -160,7 +160,8 @@ definite answer — a mixed or unchecked row reports `true`, a checked one `fals
 checkbox over a list becomes "all selected" on its first tap; the control never cycles back into
 mixed by itself, because only the app knows what its group holds. `subtitle` is read after the
 label, and a null `onChanged` disables the row. Apple builds draw a Cupertino checkbox with no
-Material ripple.
+Material ripple, and an unchecked box is outlined in the theme's `outline` colour (at least 3:1
+against the page) instead of Cupertino's own pale grey.
 
 ```dart
 ZenCheckboxRow(label: messages.acceptTerms, subtitle: messages.acceptTermsHelp,
@@ -189,7 +190,12 @@ to move). A fixed yes/no question is a `ZenCheckboxRow`, not a one-option group.
 Tab enters the group on the selected option (the first when none is selected) and leaves it with
 one more Tab; the arrow keys move the choice, skipping disabled options and wrapping at the ends.
 Each option is announced as one radio button ("Yearly, radio button, selected"), and the
-semantics node with the radio group role is named by the label. Apple builds draw Cupertino radios.
+semantics node with the radio group role is named by the label. Apple builds draw Cupertino radios;
+an unchosen, enabled one gets a ring in the theme's `outline` colour (at least 3:1 against the page)
+over Cupertino's own pale-grey outline.
+The ring is sized to the disc `cupertino_ui` 1.1.6 paints (a private 14 px constant), so a
+`cupertino_ui` upgrade must re-run `test/widgets/zen_apple_outline_contrast_test.dart`, which measures
+the painted pixels, and re-check that geometry.
 
 ```dart
 ZenRadioGroup<Plan>(

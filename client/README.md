@@ -98,7 +98,7 @@ From the repository root:
 task deps:client     # resolve the pub workspace
 task build:client    # flutter pub get, generate l10n, then dart analyze the whole workspace
 task test:client     # run every package's Dart/Flutter tests
-task test:client:mobile  # every Flutter suite (client/ and apps/) for ios and android
+task test:client:mobile  # every Flutter suite (client/ and apps/) for ios, android and macos
 ```
 
 `task test:client` iterates the workspace members (neither `dart test` nor `flutter test`

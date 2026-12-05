@@ -1101,13 +1101,17 @@ tasks:
       - ./mvnw -B -f ../{{.DEMO_SERVER_DIR}}/pom.xml test
 
   test:client:mobile:
-    desc: Run every Flutter suite (client and apps) compiled for ios and for android
+    desc: Run every Flutter suite (client and apps) compiled for ios, android and macos
     summary: |
       `test:client` and `test:apps:client` compile each Flutter suite with the HOST's ZEN_PLATFORM,
       which is never a phone. ZEN_PLATFORM is a compile-time constant, so those runs build only the
       desktop side of every zenIsIOS / zenIsAndroid branch, and a test declared under
       `if (zenIsMobile)` is not even registered. The runner builds compile the mobile code but run
-      none of it. These two rows run it, on the Dart VM: no device, simulator or emulator.
+      none of it. These rows run it, on the Dart VM: no device, simulator or emulator.
+
+      macos is a row too, though a Linux runner is never a Mac: the macOS-only branches (the
+      Cupertino dialog `showAdaptivePresentation` opens on macOS, `zenIsMacOS` guards) are
+      otherwise compiled only on a developer's Mac, and a test that fails only there leaves CI green.
 
       Every Flutter suite takes part, with no list to keep: a package added later is covered by
       existing. A test written for one platform says so in code (an `if` or a `skip:` on a zenIs*
@@ -1124,12 +1128,12 @@ tasks:
           [ -d "$pkgdir/test" ] || continue
           grep -qE '^[[:space:]]*(flutter|flutter_test):' "$pubspec" || continue
           found=1
-          for platform in ios android; do
+          for platform in ios android macos; do
             echo ">> flutter test ($pkgdir, ZEN_PLATFORM=$platform)"
             (cd "$pkgdir" && flutter test --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM="$platform")
           done
         done
-        # A walk that finds nothing must not pass: it would report two green rows having run neither.
+        # A walk that finds nothing must not pass: it would report three green rows having run none.
         if [ "$found" -eq 0 ]; then
           echo "test:client:mobile found no Flutter package with tests under {{.CLIENT_DIR}} or {{.APPS_DIR}}."
           exit 1

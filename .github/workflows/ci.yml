@@ -132,8 +132,9 @@ jobs:
       # Its browser step uses the Chrome that this runner image ships.
       - run: task test:client
       # The step above compiles every Flutter suite for this Linux host, so it never builds the
-      # ios or android side of a ZEN_PLATFORM branch. These rows do, for client/ and apps/.
-      - name: Flutter suites compiled for ios and android
+      # ios, android or macos side of a ZEN_PLATFORM branch. These rows do, for client/ and apps/.
+      # macos needs no Mac: ZEN_PLATFORM is only a define, and the suites run on the Dart VM.
+      - name: Flutter suites compiled for ios, android and macos
         run: task test:client:mobile
       - run: task test:admin
 

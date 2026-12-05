@@ -112,8 +112,8 @@ cd client/zen_transport && dart test test/zen_client_test.dart
 ```
 
 `ZEN_PLATFORM` is compile-time, so a host run never builds the mobile side of a platform branch.
-`task test:client:mobile` runs every Flutter suite under `client/` and `apps/` again with `ios` and
-with `android`, on the Dart VM (no device needed), and CI runs it. A test written for one platform
+`task test:client:mobile` runs every Flutter suite under `client/` and `apps/` again with `ios`,
+`android` and `macos`, on the Dart VM (no device needed), and CI runs it. A test written for one platform
 says so in code, with an `if` or a `skip:` on a `zenIs*` constant.
 
 The transport codec selector is compile-time, so it is tested by **recompiling** per

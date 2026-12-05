@@ -73,7 +73,10 @@ sealed class ZenIssueAction {
   }) = ZenPlainIssueAction;
 
   /// An action that needs one of [choices] (id, label) before it can run; [run] gets the chosen id.
-  const factory ZenIssueAction.choose({
+  ///
+  /// Not `const`: it refuses an empty [choices] with an assert, and a list's size cannot be read in a
+  /// constant expression, so a `const` constructor with that assert could never be invoked as one.
+  factory ZenIssueAction.choose({
     required String label,
     required List<(String, String)> choices,
     required Future<ZenResult<Object?>> Function(String id) run,
@@ -111,9 +114,10 @@ final class ZenChoiceIssueAction implements ZenIssueAction {
   /// What it does with the chosen id.
   final Future<ZenResult<Object?>> Function(String id) run;
 
-  /// Creates a choice action.
-  const ZenChoiceIssueAction({required this.label, required this.choices, required this.run})
-    : assert(choices.length > 0, 'a choice needs at least one candidate');
+  /// Creates a choice action. Not `const`, because the check that [choices] is not empty cannot be
+  /// evaluated at compile time.
+  ZenChoiceIssueAction({required this.label, required this.choices, required this.run})
+    : assert(choices.isNotEmpty, 'a choice needs at least one candidate');
 }
 
 /// An action that runs with a text the person typed.

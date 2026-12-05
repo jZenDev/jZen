@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:zen_core/zen_core.dart';
 
 import 'zen_conflict_source.dart';
+import 'zen_device_labels.dart';
 
 /// Every conflict between the same two devices that one choice can settle: "keep [first]'s version
 /// of all of them" or "keep [second]'s".
@@ -28,17 +29,25 @@ final class ZenConflictSweep {
   /// The id of the device the screen runs on.
   final String thisDevice;
 
-  const ZenConflictSweep._(this.first, this.second, this.included, this.left, this.thisDevice);
+  /// How the devices are named, shared by every sweep of the same list so that the row, the intro
+  /// and both buttons call a device the same thing, and two sweeps never read alike.
+  final ZenDeviceLabels labels;
+
+  const ZenConflictSweep._(
+    this.first,
+    this.second,
+    this.included,
+    this.left,
+    this.thisDevice,
+    this.labels,
+  );
 
   /// The sweeps [conflicts] allow: one per pair of devices that disagree on at least two records.
   /// [thisDevice] is the id of the device running the screen, listed first in its pairs.
   static List<ZenConflictSweep> of(List<ZenConflictView> conflicts, {required String thisDevice}) {
     final pairs = <String, List<ZenConflictView>>{};
-    final names = <String, String>{};
+    final labels = ZenDeviceLabels.of(conflicts);
     for (final conflict in conflicts) {
-      for (final side in conflict.sides) {
-        names[side.device] = side.deviceName;
-      }
       if (_pair(conflict) case final pair?) (pairs[pair.join('\u0000')] ??= []).add(conflict);
     }
     final sweeps = <ZenConflictSweep>[];
@@ -54,11 +63,12 @@ final class ZenConflictSweep {
       ];
       sweeps.add(
         ZenConflictSweep._(
-          (devices[0], names[devices[0]]!),
-          (devices[1], names[devices[1]]!),
+          (devices[0], labels.name(devices[0])),
+          (devices[1], labels.name(devices[1])),
           included,
           left,
           thisDevice,
+          labels,
         ),
       );
     }

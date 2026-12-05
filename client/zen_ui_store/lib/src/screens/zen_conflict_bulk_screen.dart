@@ -50,16 +50,17 @@ class _ZenConflictBulkScreenState extends State<ZenConflictBulkScreen> {
     final count = sweep.included.length;
     final unfinished = _unfinished;
     String title(ZenConflictView conflict) => conflict.title ?? messages.deletedTitle;
+    String name((String, String) device) => sweep.labels.label(device.$1, messages);
     String keepLabel((String, String) device) => sweep.isThisDevice(device.$1)
-        ? messages.bulkKeepThisDevice(count, device.$2)
-        : messages.bulkKeepDevice(count, device.$2);
+        ? messages.bulkKeepThisDevice(count, name(device))
+        : messages.bulkKeepDevice(count, name(device));
     return ZenPageScaffold(
       title: messages.bulkTitle,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            messages.bulkIntro(count, sweep.first.$2, sweep.second.$2),
+            messages.bulkIntro(count, name(sweep.first), name(sweep.second)),
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: 16),

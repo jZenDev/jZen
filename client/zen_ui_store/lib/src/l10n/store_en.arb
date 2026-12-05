@@ -108,6 +108,18 @@
   "@resolveFailed": {
     "description": "Error when a resolution could not be written."
   },
+  "deviceNumbered": "{device} #{number}",
+  "@deviceNumbered": {
+    "description": "A device whose name another device shares, told apart by a number that is the same on every screen and every device.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "bulkRowTitle": "Settle all {count} changed on {first} and {second}",
   "@bulkRowTitle": {
     "description": "List row that opens the choice to settle many records changed on the same two devices at once.",

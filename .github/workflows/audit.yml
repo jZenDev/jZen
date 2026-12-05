@@ -29,6 +29,20 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      # The Maven distribution the wrapper downloads on its first call, restored from a cache keyed on
+      # maven-wrapper.properties (version, URL and distributionSha256Sum), as in ci.yml (#334). The
+      # wrapper still verifies the checksum on every download. The wrapper only: the audit asks what
+      # Central resolves today, so ~/.m2/repository stays uncached.
+      - name: Maven wrapper cache
+        id: mvnw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ runner.os }}-${{ hashFiles('server/.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Report Maven cache
+        run: |
+          echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }}"
+
       - name: Node (pinned by .nvmrc) + pnpm via corepack
         uses: actions/setup-node@v7.1.0
         with:

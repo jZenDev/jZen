@@ -315,6 +315,13 @@ tasks:
       not a `deps:` of a build task" genuinely cannot hold: the jZen artifacts are unpublished, so
       Maven cannot resolve the application server's own dependency tree until they are in the local
       repository. Everywhere else the rule stands.
+
+      The Maven wrapper downloads Maven on its first call. That call is made on its own
+      (`mvnw --version`) and retried once if it fails, because a network failure there is not a
+      fault in the change under test. The first failure's message stays in the log, the retry is
+      announced, and a second failure exits non-zero. Only the download is retried: a failing
+      build is reported once. `ZEN_MVN_RETRY_DELAY` (seconds, default 5) is the pause between the
+      two attempts.
     vars:
       APP_SERVER_MODULE: '{{.APP_SERVER_MODULE | default .SERVER_DIR}}'
     cmds:
@@ -324,6 +331,24 @@ tasks:
         if [ ! -f "$pom" ]; then
           echo ">> no server pom at {{.APP_SERVER_MODULE}}/pom.xml - skipping deps:server."
           exit 0
+        fi
+        # The wrapper downloads Maven on its first call, and that download is the one step in
+        # this task that fails for a reason no change of ours caused (repo.maven.apache.org
+        # unreachable for a moment). `--version` makes exactly that call and nothing else, so the
+        # retry covers the download alone: a failing build below is never run twice. The first
+        # failure's message is kept in the log; a second failure exits non-zero.
+        mvn_probe() { "{{.JZEN_DIR}}/server/mvnw" --version; }
+        first="$(mktemp)"
+        trap 'rm -f "$first"' EXIT
+        if ! mvn_probe >"$first" 2>&1; then
+          echo ">> Maven wrapper failed to download Maven; first failure:"
+          sed 's/^/   | /' "$first"
+          echo ">> retrying the Maven wrapper once"
+          sleep "${ZEN_MVN_RETRY_DELAY:-5}"
+          if ! mvn_probe; then
+            echo ">> Maven wrapper failed again after one retry; giving up." >&2
+            exit 1
+          fi
         fi
         echo ">> installing jZen framework libraries (prerequisite for resolving the app server)"
         (cd "{{.JZEN_DIR}}/server" && ./mvnw -B -q install -DskipTests)

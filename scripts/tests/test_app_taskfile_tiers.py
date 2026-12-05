@@ -202,3 +202,104 @@ class IncludeTiersReachTheDefaults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# A wrapper whose Maven download fails for its first STUB_FAILS `--version` calls (the call that
+# makes the wrapper fetch Maven) with the message wget printed in the failures of issue #334.
+FLAKY_MVNW = """#!/bin/sh
+echo "mvnw $*" >> "$STUB_LOG"
+if [ "$1" = "--version" ]; then
+  n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0)
+  n=$((n + 1))
+  echo "$n" > "$STUB_COUNT"
+  if [ "$n" -le "$STUB_FAILS" ]; then
+    echo "wget: Failed to fetch https://stub.invalid/maven.zip (attempt $n)" >&2
+    exit 1
+  fi
+fi
+if [ "$1" = "-B" ] && [ -n "$STUB_BUILD_FAILS" ]; then
+  echo "BUILD ERROR from the stub" >&2
+  exit 1
+fi
+"""
+
+
+@unittest.skipUnless(shutil.which("task"), "go-task is not installed")
+class DepsServerRetriesTheMavenDownloadOnce(unittest.TestCase):
+    """`zen:deps:server` retries the wrapper's Maven download exactly once (issue #334).
+
+    The stub never touches the network: it fails on demand where the real wrapper would fail to
+    download Maven, so the retry, its log line, the kept first message and the non-zero second
+    failure are all observed from outside.
+    """
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        self.jzen = base / "jzen"
+        (self.jzen / "server").mkdir(parents=True)
+        shutil.copy(REPO / "Taskfile.app.yml", self.jzen)
+        mvnw = self.jzen / "server" / "mvnw"
+        mvnw.write_text(FLAKY_MVNW)
+        mvnw.chmod(0o755)
+        self.app = base / "app"
+        (self.app / "server").mkdir(parents=True)
+        (self.app / "server" / "pom.xml").write_text("<project/>")
+        (self.app / "Taskfile.yml").write_text(
+            "version: '3'\nincludes:\n  zen:\n"
+            f"    taskfile: {self.jzen / 'Taskfile.app.yml'}\n"
+        )
+        self.log = base / "mvnw.log"
+        self.count = base / "count"
+        self.env = {**os.environ, "STUB_LOG": str(self.log), "STUB_COUNT": str(self.count),
+                    "ZEN_MVN_RETRY_DELAY": "0"}
+
+    def run_deps(self, fails: int, build_fails: bool = False) -> subprocess.CompletedProcess:
+        env = {**self.env, "STUB_FAILS": str(fails)}
+        if build_fails:
+            env["STUB_BUILD_FAILS"] = "1"
+        return subprocess.run(["task", "zen:deps:server"], cwd=self.app, env=env,
+                              capture_output=True, text=True, timeout=120)
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def downloads(self) -> int:
+        return sum(1 for c in self.calls() if c == "mvnw --version")
+
+    def test_a_healthy_download_is_not_retried(self) -> None:
+        r = self.run_deps(fails=0)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.downloads(), 1, self.calls())
+        self.assertNotIn("retrying", r.stdout + r.stderr)
+
+    def test_one_failure_is_retried_once_and_logged(self) -> None:
+        r = self.run_deps(fails=1)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertEqual(self.downloads(), 2, self.calls())
+        self.assertIn("retrying the Maven wrapper once", out)
+        # The first failure's message is kept, not discarded with the attempt.
+        self.assertIn("Failed to fetch https://stub.invalid/maven.zip (attempt 1)", out)
+        # The task went on to do its work after the retry succeeded.
+        self.assertTrue(any("dependency:go-offline" in c for c in self.calls()), self.calls())
+
+    def test_a_second_failure_exits_non_zero_after_exactly_one_retry(self) -> None:
+        r = self.run_deps(fails=2)
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        self.assertEqual(self.downloads(), 2, self.calls())  # one attempt, one retry, no third
+        self.assertIn("retrying the Maven wrapper once", out)
+        self.assertIn("(attempt 1)", out)  # the first failure is still in the log
+        self.assertIn("(attempt 2)", out)  # and so is the second
+        self.assertIn("failed again", out)
+        # Nothing after the failed download ran.
+        self.assertEqual([c for c in self.calls() if c != "mvnw --version"], [], self.calls())
+
+    def test_a_failing_build_is_not_mistaken_for_a_download_failure(self) -> None:
+        r = self.run_deps(fails=0, build_fails=True)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.downloads(), 1, self.calls())
+        self.assertEqual(sum(1 for c in self.calls() if " install " in c), 1, self.calls())
+        self.assertNotIn("retrying", r.stdout + r.stderr)

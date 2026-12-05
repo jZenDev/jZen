@@ -88,8 +88,9 @@ Register `storeLocaleDelegate` in `MaterialApp.localizationsDelegates`.
   against the versions shown: when a sync has changed the record since, nothing is written, and
   the screen says so and shows what is there now, or that it was already settled.
 - **The sync status** (`ZenSyncStatusBanner`): while sync is stopped, why, in words the person can
-  act on — not signed in to iCloud, iCloud Keychain off, a different account, the cloud data
-  deleted, storage full, an app update needed. It takes no space while sync works: a sync that
+  act on — not signed in to iCloud, iCloud Keychain off, this device's Keychain not readable yet
+  (unlock the device), a different account, the cloud data deleted, storage full, an app update
+  needed. It takes no space while sync works: a sync that
   stops quietly would leave the person believing their other devices see their edits.
 
 - **Adding a device** (`ZenAddDeviceScreen`, `ZenJoinScreen`, ADR-077): the old device shows a

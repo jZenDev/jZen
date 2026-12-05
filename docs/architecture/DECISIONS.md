@@ -15,6 +15,29 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-095 — A CloudKit Keychain key that cannot be read is `ZenSyncIssue.keychainUnreadable`, not `other`, and not `keychainUnavailable`
+
+**Date:** 2026-12-05. **Status:** accepted. **Refines:** ADR-083 (hashed record names), ADR-094 (a code for every `ZenSync.start` failure).
+
+### Decision
+
+- When `zen_store_cloudkit` cannot load the record-name key from the Keychain, sync stays stopped (no record can be named, and a plain name is never the fallback) and the status says `ZenSyncIssue.keychainUnreadable`. `ZenRecordNamesError.syncIssue` (Swift, `ZenRecordNames` target) names it, and the bridge reports it; the failing OSStatus stays in `ZenSyncStatus.message` for a support request.
+- `keychainUnreadable` is a **new value, not `keychainUnavailable`.** `keychainUnavailable` says iCloud Keychain is off or was reset, and `zen_ui_store` tells the person to turn it on in Settings. The statuses `loadKey` can fail with are not that: `errSecInteractionNotAllowed` (the device has not been unlocked since it started), `errSecNotAvailable`. The cure for those is unlocking the device and opening the app again. `zen_ui_store` words it so, in `en` and `uk` (`syncKeychainUnreadable`).
+- **`errSecMissingEntitlement` stays `other`.** It is a defect of the build, which the person cannot mend and no wording could help; the status is in the message.
+- Any error the bridge does not foresee also stays `other`. The other `issue: "other"` sites in the bridge (`accountStatus()` throwing, a per-record send failure that is not a full quota, a delivery the store did not take) stay too: none has a cause the person can act on.
+- The Dart side looks a status's issue up by the enum's name and falls back to `other`, so a misspelt name would not fail anywhere. A Dart test reads the Swift sources and fails if an issue string the bridge or `ZenRecordNamesError` can send is not a `ZenSyncIssue`, or if the bridge stops using `syncIssue`.
+
+### What this supersedes, and why
+
+- **"a CloudKit key that cannot be loaded from the Keychain is status `other` with no code, outside this decision"** (ADR-094, Consequence) → **changed.** *Why:* the person saw an English platform message under `other` and an application could not word the cause (#341). It is a status, not a start failure, so it carries a `ZenSyncIssue`, not a `ZenSyncStartCode`.
+- **`ZenSyncIssue.keychainUnavailable` as the name for this failure** (considered, not adopted) → **a separate value.** *Why:* it was declared with no producer, and its wording ("iCloud Keychain is off … turn it on") would have been wrong advice for the causes above, the very harm ADR-094 exists to stop. With iCloud Keychain off a synchronizable item is, to the best of our reading of Security.framework, still stored locally, so that is not what a failure here means.
+
+### Consequence
+
+`ZenRecordNamesTests` (Swift) assert the mapping per status; the Dart sync test asserts that the status reaches the app as `keychainUnreadable`; the banner and `zen_demo_local`'s status test cover the wording in every `ZenLocales` locale. **Not verified:** which OSStatus `loadKey` returns on a real device with iCloud Keychain off, locked or reset (it needs a device and the paid Apple Developer Program), and the bridge at run time: it links Flutter, so no test drives `start()`.
+
+---
+
 ## ADR-094 — Every `ZenSync.start` failure carries a code from a closed set in `zen_store`; no iCloud account is a status
 
 **Date:** 2026-12-05. **Status:** accepted. **Refines:** ADR-079 (`ZenSync.start`), ADR-090 (CloudKit entitlement check).

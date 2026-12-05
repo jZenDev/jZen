@@ -193,6 +193,9 @@ Each option is announced as one radio button ("Yearly, radio button, selected"),
 semantics node with the radio group role is named by the label. Apple builds draw Cupertino radios;
 an unchosen, enabled one gets a ring in the theme's `outline` colour (at least 3:1 against the page)
 over Cupertino's own pale-grey outline.
+The ring is sized to the disc `cupertino_ui` 1.1.6 paints (a private 14 px constant), so a
+`cupertino_ui` upgrade must re-run `test/widgets/zen_apple_outline_contrast_test.dart`, which measures
+the painted pixels, and re-check that geometry.
 
 ```dart
 ZenRadioGroup<Plan>(

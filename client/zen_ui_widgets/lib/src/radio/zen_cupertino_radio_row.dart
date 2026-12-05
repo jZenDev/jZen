@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../apple_row.dart';
 import 'zen_radio_group.dart';
 
+/// The diameter of the disc `CupertinoRadio` paints inside its 18 px box (radius 7).
+const double _discDiameter = 14;
+
 /// One Cupertino option of a `ZenRadioGroup`: the row is the tap target, the [CupertinoRadio]
 /// inside is the single focus stop and the node that carries the radio semantics, and the row's
 /// text is merged into it.
@@ -23,6 +26,8 @@ class ZenCupertinoRadioRow<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final RadioGroupRegistry<T>? group = RadioGroup.maybeOf<T>(context);
     final bool enabled = groupEnabled && option.enabled;
+    final bool selected = group?.groupValue == option.value;
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return MergeSemantics(
       child: buildAppleRow(
         context,
@@ -32,10 +37,26 @@ class ZenCupertinoRadioRow<T extends Object> extends StatelessWidget {
         onTap: enabled ? () => group?.onChanged(option.value) : null,
         focusable: false,
         control: IgnorePointer(
-          child: CupertinoRadio<T>(
-            value: option.value,
-            enabled: enabled,
-            activeColor: Theme.of(context).colorScheme.primary,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              CupertinoRadio<T>(value: option.value, enabled: enabled, activeColor: colors.primary),
+              // `cupertino_ui` draws an unchosen radio as a white disc with a 0.3 px
+              // (209, 209, 214) outline and takes neither colour from the caller, so the
+              // outline that identifies the control is about 1.5:1 against a light page, short of
+              // the 3:1 WCAG 1.4.11 asks. This ring is drawn over it at the disc's own radius, in
+              // the theme's outline colour, which Material 3 keeps at 3:1 or more against the
+              // surface in light and dark. A chosen radio is a filled disc and needs none; a
+              // disabled one is exempt from the criterion.
+              if (enabled && !selected)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: colors.outline, width: 1.5),
+                  ),
+                  child: const SizedBox.square(dimension: _discDiameter),
+                ),
+            ],
           ),
         ),
       ),

@@ -35,6 +35,7 @@ Common commands (`task --list` for all):
 | `task verify:widget-files` | Fail if a Dart file defines more than one widget (`State` pairs with its widget) — also the first step of `zen:test:client`, so apps inherit it |
 | `task verify:design-imports` | Fail if a Dart file imports `package:flutter/material.dart` or `cupertino.dart` (ADR-082) — also a step of `zen:test:client`; no exemption list |
 | `task verify:save-file-entitlements` | Fail if a macOS runner that depends on `zen_save_file` lacks `files.user-selected.read-write` in an entitlements file under `macos/Runner` — also a step of `zen:test:client`; no exemption list |
+| `task test:client:swift` | Run `zen_store_cloudkit`'s Flutter-free Swift tests (macOS only; elsewhere prints `SKIPPED` and exits 0) — part of `task test` and CI's `macos-runner` job |
 | `task run:server` | Quarkus dev mode (live reload) on `:8080` |
 | `task run:demo` | Boot Supabase + backend + zen_demo for a manual walkthrough |
 | `task run:admin` | Admin panel dev server on `:5173` (proxies `/api`) |
@@ -50,6 +51,10 @@ Common commands (`task --list` for all):
   `flutter test --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM=<host>`, pure-Dart get `dart test`).
   Single package: `cd client/<pkg> && dart test test/<file>_test.dart`.
 - **Transport codec matrix**: `task test:client:matrix` recompiles per `ZEN_ENV`/platform.
+- **CloudKit Swift tests**: `task test:client:swift` (macOS with `swift`). The package's own `swift test` fails,
+  because its manifest needs the `FlutterFramework` a Flutter build generates, so the task copies the
+  Flutter-free targets (read from `Package.swift`) into a throwaway scratch package and runs them there. On
+  another host it prints `SKIPPED` and exits 0, so on Linux `task test` does not run them; CI's `macos-runner` job does.
 - **Admin**: `task test:admin` (`tsc -b` typecheck of the panel + the `@jzen/admin-core` scaffold,
   then its vitest suite, including the axe-core WCAG gate). Single file: `cd apps/zen_demo/zen_demo_admin && pnpm exec vitest run src/<file>.test.tsx`.
 - **E2E**: `task test:e2e` — boots real Supabase + Quarkus, runs zen_demo's pure-Dart integration

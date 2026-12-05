@@ -82,16 +82,16 @@ final class ZenConflictSource<T extends GeneratedMessage> {
     ],
   );
 
-  /// Which of the sides under one name the side at [index] is, and how many there are — one
-  /// device with two versions, or two devices a person gave the same name. Null for a name only
-  /// one side has.
+  /// Which of one device's sides the side at [index] is, and how many that device has. Null for a
+  /// device with one side. Two devices a person named alike are told apart by the device labels
+  /// (`ZenDeviceLabels`), never by this number: "version 1" would be whichever of them wrote last.
   (int, int)? _number(ZenConflict<T> conflict, int index) {
-    final name = conflict.sides[index].deviceName;
-    final named = [
+    final device = conflict.sides[index].device;
+    final own = [
       for (final (i, side) in conflict.sides.indexed)
-        if (side.deviceName == name) i,
+        if (side.device == device) i,
     ];
-    return named.length < 2 ? null : (named.indexOf(index) + 1, named.length);
+    return own.length < 2 ? null : (own.indexOf(index) + 1, own.length);
   }
 
   /// Whether [now] is exactly the conflict [shown]: the same sides, each a device with a version.
@@ -194,8 +194,8 @@ final class ZenConflictSideView {
   final String device;
   final String deviceName;
 
-  /// This side's number among the sides under [deviceName], from 1, and how many there are; null
-  /// when it is the only one, and the name alone tells it apart.
+  /// This side's number among the sides of its own [device], from 1, and how many there are; null
+  /// when the device has no other side.
   final (int, int)? number;
   final DateTime at;
   final bool isDelete;

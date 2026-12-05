@@ -164,8 +164,9 @@ jobs:
       # Its browser step uses the Chrome that this runner image ships.
       - run: task test:client
       # The step above compiles every Flutter suite for this Linux host, so it never builds the
-      # ios or android side of a ZEN_PLATFORM branch. These rows do, for client/ and apps/.
-      - name: Flutter suites compiled for ios and android
+      # ios, android or macos side of a ZEN_PLATFORM branch. These rows do, for client/ and apps/.
+      # macos needs no Mac: ZEN_PLATFORM is only a define, and the suites run on the Dart VM.
+      - name: Flutter suites compiled for ios, android and macos
         run: task test:client:mobile
       - run: task test:admin
 
@@ -287,10 +288,22 @@ jobs:
         with:
           version: "3.x"
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # zen_store_cloudkit's Swift targets with no Flutter dependency. No Flutter suite runs them and
+      # no runner build exercises their logic, so a regression in record naming, the delivery ledger
+      # or the entitlement check leaves everything else green. Uses the Xcode on the runner.
+      - name: zen_store_cloudkit Swift tests
+        id: swift
+        run: task test:client:swift
+      # The steps below run even when the Swift tests fail, so one red run says whether the runners
+      # still compile too. Keyed to that step's outcome, not failure(), so a failed setup step
+      # does not also run (and fail) them.
       - run: task build:apps:runners
+        if: success() || steps.swift.outcome == 'failure'
       # The Local reference app (ADR-073). Announces a skip until apps/zen_demo_local exists, then builds it.
       - run: task build:apps:runners:local
+        if: success() || steps.swift.outcome == 'failure'
       - name: Demo network capabilities in debug, profile and release
+        if: success() || steps.swift.outcome == 'failure'
         run: task verify:demo-network:macos
 
   # The backend @QuarkusTest suite. Uses Quarkus Dev Services, which starts Postgres in Docker —

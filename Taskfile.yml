@@ -989,6 +989,7 @@ tasks:
       - task: test:client
       - task: test:apps
       - task: test:client:mobile
+      - task: test:client:swift
       - task: test:admin
       - task: test:e2e
 
@@ -1113,13 +1114,17 @@ tasks:
       - ./mvnw -B -f ../{{.DEMO_SERVER_DIR}}/pom.xml test
 
   test:client:mobile:
-    desc: Run every Flutter suite (client and apps) compiled for ios and for android
+    desc: Run every Flutter suite (client and apps) compiled for ios, android and macos
     summary: |
       `test:client` and `test:apps:client` compile each Flutter suite with the HOST's ZEN_PLATFORM,
       which is never a phone. ZEN_PLATFORM is a compile-time constant, so those runs build only the
       desktop side of every zenIsIOS / zenIsAndroid branch, and a test declared under
       `if (zenIsMobile)` is not even registered. The runner builds compile the mobile code but run
-      none of it. These two rows run it, on the Dart VM: no device, simulator or emulator.
+      none of it. These rows run it, on the Dart VM: no device, simulator or emulator.
+
+      macos is a row too, though a Linux runner is never a Mac: the macOS-only branches (the
+      Cupertino dialog `showAdaptivePresentation` opens on macOS, `zenIsMacOS` guards) are
+      otherwise compiled only on a developer's Mac, and a test that fails only there leaves CI green.
 
       Every Flutter suite takes part, with no list to keep: a package added later is covered by
       existing. A test written for one platform says so in code (an `if` or a `skip:` on a zenIs*
@@ -1136,16 +1141,38 @@ tasks:
           [ -d "$pkgdir/test" ] || continue
           grep -qE '^[[:space:]]*(flutter|flutter_test):' "$pubspec" || continue
           found=1
-          for platform in ios android; do
+          for platform in ios android macos; do
             echo ">> flutter test ($pkgdir, ZEN_PLATFORM=$platform)"
             (cd "$pkgdir" && flutter test --dart-define=ZEN_ENV=dev --dart-define=ZEN_PLATFORM="$platform")
           done
         done
-        # A walk that finds nothing must not pass: it would report two green rows having run neither.
+        # A walk that finds nothing must not pass: it would report three green rows having run none.
         if [ "$found" -eq 0 ]; then
           echo "test:client:mobile found no Flutter package with tests under {{.CLIENT_DIR}} or {{.APPS_DIR}}."
           exit 1
         fi
+
+  test:client:swift:
+    desc: Run zen_store_cloudkit's Flutter-free Swift tests (macOS; skips, announced, elsewhere)
+    summary: |
+      The package under `client/zen_store_cloudkit/darwin` has Swift targets with no Flutter
+      dependency (record naming, ADR-083; when engine state may be saved, ADR-088; the entitlement
+      check, ADR-090) and an XCTest target for each. No Flutter suite runs them, and `swift test`
+      in the package fails, because its manifest depends on the `FlutterFramework` a Flutter build
+      generates. This copies the Flutter-free targets into a scratch package in a temporary
+      directory, runs `swift test` there and deletes it; no tracked file changes.
+
+      The targets are read from `Package.swift`, with no list to keep: a new Flutter-free test
+      target is run once declared, and one that needs Flutter, or a `Tests/` directory the
+      manifest never declares, FAILS the task instead of being skipped. A run whose output does
+      not show every test target passing with at least one test also fails.
+
+      Needs macOS and `swift` (Xcode or its Command Line Tools). On another host it prints
+      `SKIPPED` and exits 0 - never a silent pass; on a Mac without `swift` it fails. CI's
+      `macos-runner` job runs it. Covered by `task test:scripts`.
+    silent: true
+    cmds:
+      - python3 scripts/test-swift-cloudkit.py
 
   test:client:matrix:
     desc: Recompile-per-env/platform matrix for the compile-time client seams
@@ -1193,7 +1220,7 @@ tasks:
     summary: |
       Covers the scripts on the Python side of STANDARDS "Scripting" — `verify:boundaries`,
       `verify:modules`, `verify:docs`, `verify:widget-files`, `verify:design-imports`,
-      `verify:save-file-entitlements`, `seed-admin`, `audit-maven`, `deploy-cleanup` (against stub `gcloud` and `docker`), and `zen-secrets` (against a stub `gcloud`).
+      `verify:save-file-entitlements`, `test:client:swift` (`test-swift-cloudkit.py`, against a stub `swift`), `seed-admin`, `audit-maven`, `deploy-cleanup` (against stub `gcloud` and `docker`), and `zen-secrets` (against a stub `gcloud`).
 
       `audit-maven`'s tests are about one property above all: that the gate cannot report a clean
       result when it checked nothing. That is not a hypothetical — it is what disqualified both

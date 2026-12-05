@@ -75,10 +75,10 @@ class _ZenIssueChoicePromptState extends State<ZenIssueChoicePrompt> {
   /// Everything scrolls together, so the whole question can be read and every candidate and
   /// both buttons can be brought into view however little height there is.
   ///
-  /// On a landscape iPhone the sheet spans the full width, so the notch and the home indicator
-  /// are cleared here, with the sides and bottom of the safe area added to the margin.
+  /// The notch and the home indicator of a landscape iPhone are cleared by the presentation
+  /// (`showAdaptivePresentation`), so the prompt adds no safe-area padding of its own.
   Widget _compact(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(16) + MediaQuery.paddingOf(context).copyWith(top: 0),
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

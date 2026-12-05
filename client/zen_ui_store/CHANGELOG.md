@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The prompt of a `ZenIssueAction.choose` no longer adds safe-area padding of its own: `showAdaptivePresentation` now keeps a Cupertino sheet's content clear of the notch and the home indicator, so the prompt keeps its landscape margin without the workaround (#328).
 - Devices that share a name are numbered ("iPhone #1", "iPhone #2") on the conflict list, when settling many records at once, and on the record screen, so two choices never read alike; the same device keeps its number across them. A card's "version n of m" now counts only one device's own versions (ADR-092, #310).
 - `ZenIssueAction.choose` and `ZenChoiceIssueAction(...)` are no longer declared `const`: their non-empty check on `choices` cannot be evaluated at compile time, so no `const` invocation ever compiled (#302). `ZenIssueAction` and `ZenIssueAction.text` stay `const`.
 - The conflict screens show every version, including several from one device: cards of one device are numbered, the list names a device once with its number of versions, and settling many records at once leaves a record with several versions from one device to the person (ADR-089, #286).

@@ -380,7 +380,9 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
 - **`zen_store_cloudkit`** — the sync. `CKSyncEngine` against the user's private
   database, one record per store record in a custom zone, its state in an `encryptedValues` field
   (end to end, keys in iCloud Keychain); a save refused because another device saved first is
-  merged by the store and sent again. The engine's state, with CloudKit's change token, is saved
+  merged by the store and sent again. The record-name key lives in the Keychain; when it cannot be
+  read (a device not unlocked since it started) sync stays stopped and the status says
+  `keychainUnreadable`, not `other` (ADR-095). The engine's state, with CloudKit's change token, is saved
   only after everything delivered before it: a change the store cannot write waits, and one it
   cannot write or read before the app stops is left for CloudKit to deliver again from the old
   state, which has not been run against real CloudKit (ADR-088). Before it creates any CloudKit object

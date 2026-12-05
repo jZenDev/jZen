@@ -1,0 +1,211 @@
+"""Fixture tests for the zen_store_cloudkit Swift test runner. Run by `task test:scripts`.
+
+The runner exists so that a regression in the Flutter-free Swift targets cannot leave CI green. So these
+assert the ways it could pass without having run them: a test target it cannot run, a test directory the
+manifest never declares, a `swift test` that exits 0 having run nothing, and a host it skips on without
+saying so. `swift` is replaced by a stub script, so none of this needs Xcode; the real package is read
+(never run) to pin that its three targets are found and none is Flutter-bound.
+
+Written to the 3.9 floor, stdlib only (`unittest`, not pytest).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+REAL_PACKAGE = SCRIPTS.parent / "client/zen_store_cloudkit/darwin/zen_store_cloudkit"
+
+_spec = importlib.util.spec_from_file_location("test_swift_cloudkit", SCRIPTS / "test-swift-cloudkit.py")
+ts = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = ts
+_spec.loader.exec_module(ts)
+
+HEADER = '// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(\n    name: "p",\n    platforms: [.macOS("14.0")],\n'
+
+
+def manifest(*targets: str) -> str:
+    return HEADER + "    targets: [\n" + ",\n".join(targets) + "\n    ]\n)\n"
+
+
+def make_package(root: Path, manifest_text: str, dirs: "list[str]") -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "Package.swift").write_text(manifest_text)
+    for d in dirs:
+        (root / d).mkdir(parents=True)
+        (root / d / "X.swift").write_text("")
+    return root
+
+
+def run_quiet(*args) -> "tuple[int, str]":
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = ts.run(*args)
+    return code, out.getvalue()
+
+
+def good_output(**counts: int) -> str:
+    return "".join(
+        f"Test Suite '{n}.xctest' passed at 2026-01-01 00:00:00.000.\n\t Executed {c} tests, with 0 failures (0 unexpected) in 0.1 (0.1) seconds\n"
+        for n, c in counts.items()
+    )
+
+
+class Parsing(unittest.TestCase):
+    def test_real_package_has_three_runnable_test_targets_and_no_flutter(self):
+        tools, platforms, targets = ts.parse_manifest((REAL_PACKAGE / "Package.swift").read_text())
+        copy, tests = ts.plan(REAL_PACKAGE, targets)
+        self.assertEqual(["ZenCloudKitAccessTests", "ZenDeliveryLedgerTests", "ZenRecordNamesTests"], tests)
+        self.assertEqual(
+            {"ZenCloudKitAccess", "ZenDeliveryLedger", "ZenRecordNames"} | set(tests), {t.name for t in copy}
+        )
+        self.assertNotIn("zen_store_cloudkit", {t.name for t in copy})
+        self.assertIn("macOS", platforms)
+
+    def test_a_commented_out_target_is_not_read(self):
+        text = manifest('        .testTarget(name: "ATests", dependencies: ["A"])', '        .target(name: "A")')
+        text = text.replace('.target(name: "A")', '.target(name: "A")\n        // .testTarget(name: "GhostTests")')
+        _, _, targets = ts.parse_manifest(text)
+        self.assertEqual({"ATests", "A"}, {t.name for t in targets})
+
+
+class Planning(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def plan(self, text, dirs):
+        pkg = make_package(self.root / "pkg", text, dirs)
+        _, _, targets = ts.parse_manifest(text)
+        return ts.plan(pkg, targets)
+
+    def test_a_new_flutter_free_test_target_is_picked_up(self):
+        text = manifest(
+            '        .target(name: "A")',
+            '        .testTarget(name: "ATests", dependencies: ["A"])',
+            '        .target(name: "B")',
+            '        .testTarget(name: "BTests", dependencies: ["B"])',
+        )
+        _, tests = self.plan(text, ["Sources/A", "Tests/ATests", "Sources/B", "Tests/BTests"])
+        self.assertEqual(["ATests", "BTests"], tests)
+
+    def test_a_test_target_that_needs_flutter_fails(self):
+        text = manifest(
+            '        .target(name: "A")',
+            '        .target(name: "F", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")])',
+            '        .testTarget(name: "ATests", dependencies: ["A"])',
+            '        .testTarget(name: "FTests", dependencies: ["F"])',
+        )
+        with self.assertRaises(ts.ScratchError) as cm:
+            self.plan(text, ["Sources/A", "Sources/F", "Tests/ATests", "Tests/FTests"])
+        self.assertIn("FTests", str(cm.exception))
+
+    def test_flutter_reached_through_another_target_still_fails(self):
+        text = manifest(
+            '        .target(name: "F", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")])',
+            '        .target(name: "Mid", dependencies: ["F"])',
+            '        .testTarget(name: "MidTests", dependencies: ["Mid"])',
+        )
+        with self.assertRaises(ts.ScratchError):
+            self.plan(text, ["Sources/F", "Sources/Mid", "Tests/MidTests"])
+
+    def test_a_tests_directory_the_manifest_never_declares_fails(self):
+        text = manifest('        .target(name: "A")', '        .testTarget(name: "ATests", dependencies: ["A"])')
+        with self.assertRaises(ts.ScratchError) as cm:
+            self.plan(text, ["Sources/A", "Tests/ATests", "Tests/OrphanTests"])
+        self.assertIn("OrphanTests", str(cm.exception))
+
+    def test_a_missing_sources_directory_fails(self):
+        text = manifest('        .target(name: "A")', '        .testTarget(name: "ATests", dependencies: ["A"])')
+        with self.assertRaises(ts.ScratchError):
+            self.plan(text, ["Tests/ATests"])
+
+    def test_no_test_targets_fails(self):
+        with self.assertRaises(ts.ScratchError):
+            self.plan(manifest('        .target(name: "A")'), ["Sources/A"])
+
+
+class Output(unittest.TestCase):
+    def test_every_target_passing_is_clean(self):
+        seen, problems = ts.check_output(good_output(AT=4, BT=32), ["AT", "BT"])
+        self.assertEqual({"AT": 4, "BT": 32}, seen)
+        self.assertEqual([], problems)
+
+    def test_a_target_with_no_result_is_a_problem(self):
+        _, problems = ts.check_output(good_output(AT=4), ["AT", "BT"])
+        self.assertEqual(1, len(problems))
+        self.assertIn("BT", problems[0])
+
+    def test_a_target_that_ran_zero_tests_is_a_problem(self):
+        _, problems = ts.check_output(good_output(AT=0), ["AT"])
+        self.assertIn("ran 0 tests", problems[0])
+
+    def test_a_failed_bundle_is_a_problem(self):
+        out = "Test Suite 'AT.xctest' failed at x.\n\t Executed 4 tests, with 1 failures (1 unexpected) in 0.1 (0.1) seconds\n"
+        _, problems = ts.check_output(out, ["AT"])
+        self.assertTrue(problems)
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        text = manifest('        .target(name: "A")', '        .testTarget(name: "ATests", dependencies: ["A"])')
+        self.pkg = make_package(self.root / "pkg", text, ["Sources/A", "Tests/ATests"])
+
+    def stub(self, body: str) -> str:
+        path = self.root / "swift"
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        return str(path)
+
+    def test_another_host_says_skipped_and_exits_zero(self):
+        code, out = run_quiet(self.pkg, "linux", None)
+        self.assertEqual(0, code)
+        self.assertIn("SKIPPED", out)
+
+    def test_a_mac_without_swift_fails(self):
+        code, _ = run_quiet(self.pkg, "darwin", None)
+        self.assertEqual(1, code)
+
+    def test_swift_exiting_nonzero_fails(self):
+        code, _ = run_quiet(self.pkg, "darwin", self.stub("exit 3\n"))
+        self.assertEqual(3, code)
+
+    def test_swift_exiting_zero_having_run_nothing_fails(self):
+        code, _ = run_quiet(self.pkg, "darwin", self.stub("echo 'Build complete!'\n"))
+        self.assertEqual(1, code)
+
+    def test_swift_showing_every_target_passing_succeeds_and_the_scratch_is_removed(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+        body = "cat <<'EOF'\n" + good_output(ATests=2) + "EOF\n"
+        code, out = run_quiet(self.pkg, "darwin", self.stub(body))
+        self.assertEqual(0, code)
+        self.assertIn("ATests 2", out)
+        leftovers = [n for n in set(os.listdir(tempfile.gettempdir())) - before if "zen-cloudkit-swift" in n]
+        self.assertEqual([], leftovers)
+
+    def test_the_scratch_holds_only_what_the_manifest_declares_and_the_package_is_untouched(self):
+        marker = self.root / "seen-manifest"
+        body = 'cp "$3/Package.swift" "%s"\ncat <<\'EOF\'\n%sEOF\n' % (marker, good_output(ATests=1))
+        before = sorted(p.relative_to(self.pkg).as_posix() for p in self.pkg.rglob("*"))
+        code, _ = run_quiet(self.pkg, "darwin", self.stub(body))
+        self.assertEqual(0, code)
+        text = marker.read_text()
+        self.assertIn('.testTarget(name: "ATests", dependencies: ["A"])', text)
+        self.assertIn('platforms: [.macOS("14.0")]', text)
+        self.assertEqual(before, sorted(p.relative_to(self.pkg).as_posix() for p in self.pkg.rglob("*")))
+
+
+if __name__ == "__main__":
+    unittest.main()

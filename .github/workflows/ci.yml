@@ -255,6 +255,11 @@ jobs:
         with:
           version: "3.x"
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # zen_store_cloudkit's Swift targets with no Flutter dependency. No Flutter suite runs them and
+      # no runner build exercises their logic, so a regression in record naming, the delivery ledger
+      # or the entitlement check leaves everything else green. Uses the Xcode on the runner.
+      - name: zen_store_cloudkit Swift tests
+        run: task test:client:swift
       - run: task build:apps:runners
       # The Local reference app (ADR-073). Announces a skip until apps/zen_demo_local exists, then builds it.
       - run: task build:apps:runners:local

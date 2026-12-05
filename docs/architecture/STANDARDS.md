@@ -677,7 +677,7 @@ The raw widget comes from `package:material_ui` / `package:cupertino_ui`; `packa
 
 | You need | Use (`zen_ui_widgets`) | Not |
 |---|---|---|
-| A dialog or sheet for a form or detail | `showAdaptivePresentation` | `showDialog`, `showModalBottomSheet` |
+| A dialog or sheet for a form or detail | `showAdaptivePresentation`; the sheet keeps its content clear of the notch and the home indicator, so the content adds no safe-area padding of its own | `showDialog`, `showModalBottomSheet`; a `SafeArea` inside the builder |
 | The detail of a list item (a goal, an occurrence) | `showZenDetail` inside a `ZenDetailHost`: beside the list when wide (a pane on Apple, a side sheet elsewhere), a push when narrow (ADR-061) | `Navigator.push(MaterialPageRoute(...))` |
 | A pushed full-screen page | `ZenPageRoute` (and `ThemeData(pageTransitionsTheme: ZenPageTransitions.theme)` for the rest): the iOS slide on iOS, a fade on macOS | a bare `MaterialPageRoute`, whose macOS default is the iOS slide |
 | Actions on a list item | `ZenListItemActions` with labeled `ZenListItemAction`s; the application owns callbacks and confirmation | per-platform row action gestures or buttons |

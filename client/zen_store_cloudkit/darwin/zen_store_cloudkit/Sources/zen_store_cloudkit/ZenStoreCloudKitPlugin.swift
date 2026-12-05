@@ -42,6 +42,8 @@ public class ZenStoreCloudKitPlugin: NSObject, FlutterPlugin {
       if let reason = ZenCloudKitAccess.refusal(containerId: containerId) {
         self.bridge?.detach()
         self.bridge = nil
+        // Keep in step with `_notEntitled` in zen_cloudkit_sync.dart, which maps this code to
+        // `sync.cloudkit_not_entitled`.
         result(FlutterError(code: "not_entitled", message: reason, details: nil))
         return
       }

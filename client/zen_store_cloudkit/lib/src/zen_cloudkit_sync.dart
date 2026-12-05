@@ -30,7 +30,9 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   static const MethodChannel _channel = MethodChannel('zen_store_cloudkit');
 
   /// The platform error code the plugin answers `start` with when the app is not signed for the
-  /// container (ADR-090).
+  /// container (ADR-090). Keep in step with the `FlutterError(code:` in
+  /// `darwin/.../ZenStoreCloudKitPlugin.swift`: if the two drift, every entitlement failure
+  /// silently becomes [ZenSyncStartCode.unavailable].
   static const String _notEntitled = 'not_entitled';
 
   final ZenStore _store;

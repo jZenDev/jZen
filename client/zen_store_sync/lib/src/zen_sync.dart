@@ -45,16 +45,16 @@ abstract final class ZenSync {
   ///   transport then reports `notPaired`).
   ///
   /// Never returns a transport that silently does nothing. **Every failure carries one code** in
-  /// `ZenError.internalData['code']`, from this closed set ([ZenSyncStartCode]); an application
+  /// `ZenError.internalData['code']`, from this closed set ([ZenSyncStartCode], which also holds each string); an application
   /// words each in its own languages and never shows `ZenError.message`:
   ///
   /// | Code | Error class | Cause |
   /// |---|---|---|
-  /// | `sync.refused_by_build` | [ZenValidationError] | This build can never sync: the web, an unknown platform, `ZEN_SYNC=cloudkit` off Apple, a release build carrying `ZEN_SYNC`, or `ZEN_SYNC=folder` without `ZEN_SYNC_FOLDER`. |
-  /// | `sync.needs_folder` | [ZenValidationError] | The shared folder is the transport and no [sharedFolder] was passed: the person has not chosen one. |
-  /// | `sync.key_invalid` | [ZenValidationError] | The stored [syncKey] is not 32 bytes: it is damaged, and the device is paired again. |
-  /// | `sync.cloudkit_not_entitled` | [ZenUnknownError] | The app is not signed for CloudKit or its container (ADR-090). |
-  /// | `sync.unavailable` | [ZenNotFoundError], [ZenUnknownError] or [ZenStorageError] | The transport cannot run here and none of the above says why: CloudKit without its plugin, the platform refusing the start, or a `ZEN_SYNC=folder` directory that cannot be created. |
+  /// | [ZenSyncStartCode.refusedByBuild] | [ZenValidationError] | This build can never sync: the web, an unknown platform, `ZEN_SYNC=cloudkit` off Apple, a release build carrying `ZEN_SYNC`, or `ZEN_SYNC=folder` without `ZEN_SYNC_FOLDER`. |
+  /// | [ZenSyncStartCode.needsFolder] | [ZenValidationError] | The shared folder is the transport and no [sharedFolder] was passed: the person has not chosen one. |
+  /// | [ZenSyncStartCode.keyInvalid] | [ZenValidationError] | The stored [syncKey] is not 32 bytes: it is damaged, and the device is paired again. |
+  /// | [ZenSyncStartCode.cloudKitNotEntitled] | [ZenUnknownError] | The app is not signed for CloudKit or its container (ADR-090). |
+  /// | [ZenSyncStartCode.unavailable] | [ZenNotFoundError], [ZenUnknownError] or [ZenStorageError] | The transport cannot run here and none of the above says why: CloudKit without its plugin, the platform refusing the start, or a `ZEN_SYNC=folder` directory that cannot be created. |
   ///
   /// No iCloud account is not a failure of the start: sync starts and [ZenSyncTransport.status]
   /// says [ZenSyncIssue.noAccount].

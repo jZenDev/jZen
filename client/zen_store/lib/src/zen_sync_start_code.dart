@@ -9,6 +9,8 @@ import 'package:zen_core/zen_core.dart';
 /// codes live in `zen_store` because every transport (`ZenFolderCloud`, `zen_store_shared_folder`,
 /// `zen_store_cloudkit`) depends on it and none on another.
 ///
+/// A new code is a new constant here, in [all], and a new row in the table on `ZenSync.start`.
+///
 /// A cause that arises while sync runs, such as no iCloud account, is not a start failure: sync
 /// starts and `ZenSyncTransport.status` says why it waits (`ZenSyncIssue`).
 abstract final class ZenSyncStartCode {
@@ -31,7 +33,8 @@ abstract final class ZenSyncStartCode {
 
   /// The chosen transport cannot run here and none of the above says why: CloudKit without its
   /// plugin on this host, the platform refusing the start for another reason, or a development
-  /// sync folder that cannot be created. Trying again later, or restarting the app, may help.
+  /// sync folder that cannot be created. Retrying does not help on its own; an application words it as
+  /// 'sync is not available on this device or build'.
   static const String unavailable = 'sync.unavailable';
 
   /// Every code, for a test that asserts the set stays closed and for an application that maps

@@ -1204,7 +1204,7 @@ tasks:
     summary: |
       Covers the scripts on the Python side of STANDARDS "Scripting" — `verify:boundaries`,
       `verify:modules`, `verify:docs`, `verify:widget-files`, `verify:design-imports`,
-      `verify:save-file-entitlements`, `seed-admin`, `audit-maven`, `deploy-cleanup` (against stub `gcloud` and `docker`), and `zen-secrets` (against a stub `gcloud`).
+      `verify:save-file-entitlements`, `test:client:swift` (`test-swift-cloudkit.py`, against a stub `swift`), `seed-admin`, `audit-maven`, `deploy-cleanup` (against stub `gcloud` and `docker`), and `zen-secrets` (against a stub `gcloud`).
 
       `audit-maven`'s tests are about one property above all: that the gate cannot report a clean
       result when it checked nothing. That is not a hypothetical — it is what disqualified both

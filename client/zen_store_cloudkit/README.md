@@ -111,10 +111,11 @@ The suite drives the Dart half against every message the Swift half sends — fe
 refused, status, a reset of the cloud copy, a record from a newer version — with a real `ZenStore`
 underneath — one whose directory it makes unwritable, for the failures — and pins
 `protectDirectory`. The Swift targets with no Flutter dependency, `ZenRecordNames`,
-`ZenDeliveryLedger` and `ZenCloudKitAccess`, have XCTest suites. `task test:client:swift` runs them (on macOS; part of `task test` and of CI's
-`macos-runner` job). `swift test` in the package fails, since its manifest refers to a
-`FlutterFramework` that a Flutter build generates, so the task copies the Flutter-free targets into a
-scratch package in a temporary directory. It reads the targets from `Package.swift`: a new
-Flutter-free test target is picked up by being declared, and one that needs Flutter fails the task
+`ZenDeliveryLedger` and `ZenCloudKitAccess`, have XCTest suites. `task test:client:swift` runs them (on
+macOS; part of `task test` and of CI's `macos-runner` job). `swift test` in the package fails, since its
+manifest refers to a `FlutterFramework` that a Flutter build generates, so the task copies the
+Flutter-free targets into a scratch package in a temporary directory. It reads the targets from
+`Package.swift`: a new Flutter-free test target is picked up by being declared, and one that needs
+Flutter, or sets anything the scratch manifest would drop (compile settings, resources), fails the task
 instead of being skipped. Syncing through real CloudKit needs a signed
 build on two devices and is not covered by any suite here.

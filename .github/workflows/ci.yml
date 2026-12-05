@@ -260,10 +260,15 @@ jobs:
       # or the entitlement check leaves everything else green. Uses the Xcode on the runner.
       - name: zen_store_cloudkit Swift tests
         run: task test:client:swift
+      # The steps below run even when the Swift tests fail, so one red run says whether the runners
+      # still compile too.
       - run: task build:apps:runners
+        if: success() || failure()
       # The Local reference app (ADR-073). Announces a skip until apps/zen_demo_local exists, then builds it.
       - run: task build:apps:runners:local
+        if: success() || failure()
       - name: Demo network capabilities in debug, profile and release
+        if: success() || failure()
         run: task verify:demo-network:macos
 
   # The backend @QuarkusTest suite. Uses Quarkus Dev Services, which starts Postgres in Docker —

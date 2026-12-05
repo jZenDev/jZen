@@ -144,6 +144,21 @@ class Planning(unittest.TestCase):
         _, tests = self.plan(text, ["Sources/A", "Tests/ATests"])
         self.assertEqual(["ATests"], tests)
 
+    def test_a_target_referenced_inside_a_dependencies_list_is_not_declared_twice(self):
+        text = manifest(
+            '        .target(name: "A")',
+            '        .target(name: "B", dependencies: [.target(name: "A")])',
+            '        .testTarget(name: "BTests", dependencies: ["B"])',
+        )
+        copy, tests = self.plan(text, ["Sources/A", "Sources/B", "Tests/BTests"])
+        self.assertEqual(["BTests"], tests)
+        self.assertEqual({"A", "B", "BTests"}, {t.name for t in copy})
+
+    def test_targets_named_under_products_are_not_read_as_the_targets_array(self):
+        text = HEADER.replace("    targets", "") + '    products: [.library(name: "l", targets: ["A"])],\n    targets: [\n        .target(name: "A"),\n        .testTarget(name: "ATests", dependencies: ["A"])\n    ]\n)\n'
+        _, tests = self.plan(text, ["Sources/A", "Tests/ATests"])
+        self.assertEqual(["ATests"], tests)
+
     def test_flutter_reached_through_another_target_still_fails(self):
         text = manifest(
             '        .target(name: "F", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")])',
@@ -255,6 +270,44 @@ class Run(unittest.TestCase):
         self.assertIn('.testTarget(name: "ATests", dependencies: ["A"])', text)
         self.assertIn('platforms: [.macOS("14.0")]', text)
         self.assertEqual(before, sorted(p.relative_to(self.pkg).as_posix() for p in self.pkg.rglob("*")))
+
+    def test_a_scratch_that_cannot_be_removed_fails_instead_of_passing(self):
+        from unittest import mock
+
+        body = "cat <<'EOF'\n" + good_output(ATests=2) + "EOF\n"
+        with mock.patch.object(ts.shutil, "rmtree", side_effect=OSError("busy")):
+            code, out = run_quiet(self.pkg, "darwin", self.stub(body))
+        self.assertEqual(1, code)
+        self.assertIn("could not remove", out)
+        for left in Path(tempfile.gettempdir()).glob("zen-cloudkit-swift-*"):
+            import shutil
+
+            shutil.rmtree(left)  # the mock left the real one behind; this test cleans up after itself
+        for stray in Path(tempfile.gettempdir()).glob("*zen-cloudkit-swift-*"):
+            stray.unlink()
+
+    def test_sigterm_removes_the_scratch_and_stops_swift(self):
+        import signal
+        import subprocess
+        import time
+
+        swift_dir = self.root / "bin"
+        swift_dir.mkdir()
+        stub = swift_dir / "swift"
+        stub.write_text("#!/bin/sh\necho started\nexec sleep 60\n")
+        stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+        before = set(os.listdir(tempfile.gettempdir()))
+        env = dict(os.environ, PATH=str(swift_dir) + os.pathsep + os.environ["PATH"])
+        proc = subprocess.Popen(
+            [sys.executable, str(SCRIPTS / "test-swift-cloudkit.py"), "--package", str(self.pkg), "--host", "darwin"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+        )
+        self.assertIn("started", "".join(proc.stdout.readline() for _ in range(2)))
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=20)
+        self.assertEqual(128 + signal.SIGTERM, proc.returncode)
+        leftovers = [n for n in set(os.listdir(tempfile.gettempdir())) - before if "zen-cloudkit-swift" in n]
+        self.assertEqual([], leftovers)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -58,8 +59,8 @@ class Target:
     unsupported: List[str] = field(default_factory=list)  # what the scratch manifest would drop
 
 
-def _balanced(src: str, open_at: int) -> str:
-    """The text inside the bracket at `open_at`, skipping string literals. Raises if unclosed."""
+def _close_of(src: str, open_at: int) -> int:
+    """Index of the bracket closing the one at `open_at`, skipping string literals."""
     pairs = {"(": ")", "[": "]"}
     stack = []
     i = open_at
@@ -75,14 +76,19 @@ def _balanced(src: str, open_at: int) -> str:
         elif stack and c == stack[-1]:
             stack.pop()
             if not stack:
-                return src[open_at + 1 : i]
+                return i
         i += 1
     raise ScratchError("Package.swift has an unbalanced bracket; cannot read its targets")
 
 
-def _top_level_labels(body: str) -> List[str]:
-    """The argument labels of a call body (`name`, `dependencies`, `swiftSettings`...), top level only."""
-    labels: List[str] = []
+def _balanced(src: str, open_at: int) -> str:
+    """The text inside the bracket at `open_at`."""
+    return src[open_at + 1 : _close_of(src, open_at)]
+
+
+def _top_level_args(body: str) -> "List[tuple[str, str]]":
+    """`(label, value)` for each labelled argument of a call body, at its top level only."""
+    args: List[tuple] = []
     depth = 0
     start = 0
     i = 0
@@ -98,12 +104,31 @@ def _top_level_labels(body: str) -> List[str]:
         elif c in ")]":
             depth -= 1
         elif c == "," and depth == 0:
-            m = re.match(r"\s*(\w+)\s*:", body[start:i])
+            m = re.match(r"\s*(\w+)\s*:(.*)", body[start:i], re.DOTALL)
             if m:
-                labels.append(m.group(1))
+                args.append((m.group(1), m.group(2)))
             start = i + 1
         i += 1
-    return labels
+    return args
+
+
+def _top_level_targets(array: str) -> "List[tuple[str, str]]":
+    """`(kind, body)` of each `.target(` / `.testTarget(` that is an element of the array itself.
+
+    A `.target(name: "A")` written inside another target's `dependencies:` list is a reference to A,
+    not a second declaration of it, so only calls at the array's own level count.
+    """
+    found = []
+    call = re.compile(r"\.(target|testTarget)\(")
+    i = 0
+    while i < len(array):
+        m = call.match(array, i)
+        if m:
+            close = _close_of(array, m.end() - 1)
+            found.append((m.group(1), array[m.end() : close]))
+            i = close
+        i += 1
+    return found
 
 
 def _strip_comments(src: str) -> str:
@@ -135,9 +160,15 @@ def parse_manifest(manifest: str) -> "tuple[str, str, List[Target]]":
     if m:
         platforms = "platforms: [" + _balanced(src, m.end() - 1) + "],"
 
+    package = re.search(r"\bPackage\(", src)
+    if not package:
+        raise ScratchError("Package.swift has no `Package(` call")
+    # `targets:` also appears under `.library(...)` in `products:`, so take the package's own argument.
+    array = [v for k, v in _top_level_args(_balanced(src, package.end() - 1)) if k == "targets"]
+    if not array:
+        raise ScratchError("Package.swift has no `targets:` array")
     targets: List[Target] = []
-    for m in re.finditer(r"\.(target|testTarget)\(", src):
-        body = _balanced(src, m.end() - 1)
+    for kind, body in _top_level_targets(array[0]):
         name = re.search(r'\bname:\s*"([^"]+)"', body)
         if not name:
             raise ScratchError("a target in Package.swift has no literal name")
@@ -147,15 +178,18 @@ def parse_manifest(manifest: str) -> "tuple[str, str, List[Target]]":
         # (compile settings, resources, excludes, a path) would run under different conditions from
         # the real build; a dependency that is not a bare target name or the Flutter product is
         # dropped just the same.
-        unsupported = [k for k in _top_level_labels(body) if k not in ("name", "dependencies")]
+        unsupported = [k for k, _ in _top_level_args(body) if k not in ("name", "dependencies")]
         names_flutter = bool(re.search(r'\.product\(\s*name:\s*"%s"' % FLUTTER_PRODUCT, deps_text))
         rest = re.sub(r'\.product\(\s*name:\s*"%s"[^)]*\)' % FLUTTER_PRODUCT, "", deps_text)
+        # `.target(name: "A")` and `.byName(name: "A")` are another spelling of the bare string "A".
+        spelled = r'\.(?:target|byName)\(\s*name:\s*("[^"]+")\s*\)'
+        rest = re.sub(spelled, r"\1", rest)
         unsupported += [f"dependency {d}" for d in re.findall(r"\.\w+\([^)]*\)", rest)]
         targets.append(
             Target(
                 name=name.group(1),
-                is_test=m.group(1) == "testTarget",
-                deps=re.findall(r'"([^"]+)"', re.sub(r"\.\w+\([^)]*\)", "", deps_text)),
+                is_test=kind == "testTarget",
+                deps=re.findall(r'"([^"]+)"', re.sub(r"\.\w+\([^)]*\)", "", rest)),
                 names_flutter=names_flutter,
                 unsupported=unsupported,
             )
@@ -267,6 +301,24 @@ def check_output(output: str, tests: List[str]) -> "tuple[Dict[str, int], List[s
     return seen, problems
 
 
+def remove_scratch(scratch: Path) -> List[str]:
+    """Delete the scratch package and the lock files SwiftPM leaves beside it; return what remains."""
+    left: List[str] = []
+    try:
+        shutil.rmtree(scratch)
+    except OSError as e:
+        left.append(f"{scratch}: {e}")
+    # SwiftPM names two lock files in the temp directory after the scratch path.
+    for stray in Path(tempfile.gettempdir()).glob(f"*{scratch.name}*"):
+        if stray == scratch:
+            continue
+        try:
+            stray.unlink(missing_ok=True)
+        except OSError as e:
+            left.append(f"{stray}: {e}")
+    return left
+
+
 def run(package: Path, host: str, swift: Optional[str]) -> int:
     if host != "darwin":
         lib.warn(
@@ -289,9 +341,14 @@ def run(package: Path, host: str, swift: Optional[str]) -> int:
         return 1
 
     scratch = Path(tempfile.mkdtemp(prefix="zen-cloudkit-swift-"))
+    proc = None
+    # A SIGTERM (a CI cancel, a closed terminal) would skip the `finally` below and leave the scratch
+    # package behind, so it becomes an exit that runs it.
+    previous = signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     try:
         write_scratch(package, scratch, tools, platforms, copy)
         lib.info("swift test: " + ", ".join(tests) + f" (scratch package {scratch})")
+        sys.stdout.flush()  # a pipe is block-buffered; keep this line ahead of swift's own output
         proc = subprocess.Popen(
             [swift, "test", "--package-path", str(scratch)],
             stdout=subprocess.PIPE,
@@ -299,18 +356,25 @@ def run(package: Path, host: str, swift: Optional[str]) -> int:
             text=True,
         )
         captured = []
-        with proc:
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                sys.stdout.write(line)
-                captured.append(line)
-        code = proc.returncode
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()  # so a CI log follows the run instead of arriving at the end
+            captured.append(line)
+        code = proc.wait()
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-        # SwiftPM also leaves two lock files beside the temp directory, named after its full path.
-        for stray in Path(tempfile.gettempdir()).glob(f"*{scratch.name}*"):
-            stray.unlink()
+        signal.signal(signal.SIGTERM, previous)
+        if proc is not None:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if proc.stdout is not None:
+                proc.stdout.close()
+        leftovers = remove_scratch(scratch)
 
+    if leftovers:
+        lib.fail("could not remove everything this run created", leftovers)
+        return 1
     if code != 0:
         lib.fail(f"swift test exited {code}")
         return code

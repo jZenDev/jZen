@@ -161,13 +161,17 @@ class IncludeTiersReachTheDefaults(unittest.TestCase):
         self.assertNotIn("server/pom.xml", r.stdout.replace("backend/pom.xml", ""))
 
     def test_server_dir_dot_finds_a_root_pom(self) -> None:
+        # A pom at the old default too, so "some pom was used" cannot pass for "the root one was".
         self.pom(".")
+        self.pom("server")
         self.include(SERVER_DIR=".")
         r = self.task("zen:deps:server")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("no server pom", r.stdout)
-        self.assertTrue(any("-f " in c and c.endswith("/pom.xml dependency:go-offline")
-                            for c in self.mvnw_calls()), self.mvnw_calls())
+        # The task writes `<root>/./pom.xml`, so compare resolved paths rather than strings.
+        poms = [Path(c.split("-f ", 1)[1].split()[0]).resolve()
+                for c in self.mvnw_calls() if "-f " in c]
+        self.assertEqual(poms, [self.app / "pom.xml"], self.mvnw_calls())
 
     def test_explicit_app_server_module_still_wins(self) -> None:
         # A pom under SERVER_DIR must not be picked over the module the include named.

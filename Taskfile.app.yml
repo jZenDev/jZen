@@ -95,7 +95,7 @@ vars:
 
   # The Flutter application package that `run:client` boots and `run:dev` points a browser at.
   # Same default shape as build:runners' APP_CLIENT_DIR (`<client>/<app>_client`), built in the
-  # task body for the vars-in-a-vars-map reason PROTO_DART_OUT documents above.
+  # task body for the vars-in-a-vars-map reason PROTO_DART_OUT documents below.
   APP_CLIENT_DIR: '{{.APP_CLIENT_DIR | default ""}}'
 
   # run:dev / run:client wiring. DEVICE is a passthrough to `flutter run -d` (a device id, or

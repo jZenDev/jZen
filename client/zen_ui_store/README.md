@@ -76,12 +76,13 @@ Register `storeLocaleDelegate` in `MaterialApp.localizationsDelegates`.
 - **The banner**: "2 items were changed on two devices and need your choice", with **Review**. It
   takes no space when there is nothing to decide.
 - **The list** (`ZenConflictsScreen`): each record by the app's own title, with the devices
-  involved, each named once ("Phone (2 versions)" where one device has two). It refreshes when the
+  involved, each named once ("Phone (2 versions)" where one device has two, "Phone #1" where two share a name). It refreshes when the
   store changes, so a conflict settled on another device leaves on its own.
 - **The versions** (`ZenConflictResolveScreen`): one card per version — the device's name, when it
-  wrote, and the disputed fields' values — each with **Keep this version**. Cards under one name
-  are numbered ("Phone, version 1 of 2"): a device can have several versions in dispute
-  (ADR-089), and two devices can be named alike. For a delete against an edit,
+  wrote, and the disputed fields' values — each with **Keep this version**. A device with several
+  versions in dispute numbers its own cards ("Phone, version 1 of 2", ADR-089). Devices a person
+  named alike are told apart as "Phone #1" and "Phone #2" on the list, when settling many records
+  at once, and on the cards, by sorted device id across the whole list (ADR-092). For a delete against an edit,
   one card says "Deleted on this device" (**Keep it deleted**), and the other shows every field of
   the edited record, so the person sees what deleting would throw away. A choice is saved only
   against the versions shown: when a sync has changed the record since, nothing is written, and

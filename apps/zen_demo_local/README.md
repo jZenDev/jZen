@@ -108,8 +108,9 @@ Found and fixed by this run, none of which any host test could see:
   uses `CupertinoIcons` without depending on `cupertino_icons`, so the font was not bundled.
 - **`ZEN_SYNC_FOLDER` with a space** (the path this README gave for macOS) broke `run:client`.
 
-Open: a signed `--release` macOS build, and both devices naming themselves after the host
-(`MBP14.local`) on the conflict cards when a simulator and a Mac share one host.
+Open: a signed `--release` macOS build. Two devices naming themselves after one host
+(`MBP14.local`), as a simulator and a Mac do, are told apart on the conflict screens as
+"MBP14.local #1" and "#2" (ADR-092).
 
 On Windows "Forgot PIN?" offers to erase this device's copy rather than Windows Hello (ADR-081), as
 on Linux (ADR-078).

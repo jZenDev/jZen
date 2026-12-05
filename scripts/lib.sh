@@ -34,6 +34,7 @@ ensure_supabase() {
 # Build the framework libs (install) + the demo backend jar (package).
 build_backend() {
   info "Building framework libs + backend jar..."
+  sh scripts/mvnw-warm.sh server/mvnw  # downloads Maven, retried once (#334)
   ( cd server && ./mvnw -B -q install -DskipTests )
   ( cd server && ./mvnw -B -q -f ../apps/zen_demo/zen_demo_server/pom.xml package -DskipTests )
 }

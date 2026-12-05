@@ -223,14 +223,33 @@ if [ "$1" = "-B" ] && [ -n "$STUB_BUILD_FAILS" ]; then
 fi
 """
 
+# Every task of Taskfile.app.yml that runs Maven. Some depend on `mvnw:warm`, the others check for a
+# server pom first and call the same script after that check; each must reach the wrapper's
+# download retry, and one of them must go through it however the application got there.
+MAVEN_TASKS = ["zen:framework:install", "zen:deps:server", "zen:generate:proto:java",
+               "zen:generate:api:schema"]
+
+
+def tasks_that_run_maven(taskfile: Path) -> dict:
+    """Task name -> body, for the tasks of a Taskfile whose commands call `mvnw`."""
+    import re
+    text = taskfile.read_text()
+    found = {}
+    parts = re.split(r"^  ([A-Za-z0-9:_-]+):[ \t]*$", text, flags=re.M)
+    for name, body in zip(parts[1::2], parts[2::2]):
+        code = [ln for ln in body.splitlines() if not ln.strip().startswith("#")]
+        if any("mvnw" in ln and ("./mvnw" in ln or "/mvnw\"" in ln or "/mvnw " in ln) for ln in code):
+            found[name] = "\n".join(code)
+    return found
+
 
 @unittest.skipUnless(shutil.which("task"), "go-task is not installed")
-class DepsServerRetriesTheMavenDownloadOnce(unittest.TestCase):
-    """`zen:deps:server` retries the wrapper's Maven download exactly once (issue #334).
+class MavenDownloadIsRetriedOnceBeforeEveryMavenTask(unittest.TestCase):
+    """The wrapper's Maven download is retried exactly once, whichever task makes it first (#334).
 
     The stub never touches the network: it fails on demand where the real wrapper would fail to
     download Maven, so the retry, its log line, the kept first message and the non-zero second
-    failure are all observed from outside.
+    failure are all observed from outside, on every task an application can start from.
     """
 
     def setUp(self) -> None:
@@ -240,6 +259,8 @@ class DepsServerRetriesTheMavenDownloadOnce(unittest.TestCase):
         self.jzen = base / "jzen"
         (self.jzen / "server").mkdir(parents=True)
         shutil.copy(REPO / "Taskfile.app.yml", self.jzen)
+        shutil.copytree(REPO / "scripts", self.jzen / "scripts",
+                        ignore=shutil.ignore_patterns("tests", "__pycache__"))
         mvnw = self.jzen / "server" / "mvnw"
         mvnw.write_text(FLAKY_MVNW)
         mvnw.chmod(0o755)
@@ -255,11 +276,13 @@ class DepsServerRetriesTheMavenDownloadOnce(unittest.TestCase):
         self.env = {**os.environ, "STUB_LOG": str(self.log), "STUB_COUNT": str(self.count),
                     "ZEN_MVN_RETRY_DELAY": "0"}
 
-    def run_deps(self, fails: int, build_fails: bool = False) -> subprocess.CompletedProcess:
+    def run_task(self, name: str, fails: int, build_fails: bool = False) -> subprocess.CompletedProcess:
+        for f in (self.log, self.count):
+            f.unlink(missing_ok=True)
         env = {**self.env, "STUB_FAILS": str(fails)}
         if build_fails:
             env["STUB_BUILD_FAILS"] = "1"
-        return subprocess.run(["task", "zen:deps:server"], cwd=self.app, env=env,
+        return subprocess.run(["task", name], cwd=self.app, env=env,
                               capture_output=True, text=True, timeout=120)
 
     def calls(self) -> list[str]:
@@ -269,37 +292,76 @@ class DepsServerRetriesTheMavenDownloadOnce(unittest.TestCase):
         return sum(1 for c in self.calls() if c == "mvnw --version")
 
     def test_a_healthy_download_is_not_retried(self) -> None:
-        r = self.run_deps(fails=0)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.downloads(), 1, self.calls())
-        self.assertNotIn("retrying", r.stdout + r.stderr)
+        for name in MAVEN_TASKS:
+            with self.subTest(task=name):
+                r = self.run_task(name, fails=0)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.downloads(), 1, self.calls())
+                self.assertNotIn("retrying", r.stdout + r.stderr)
 
     def test_one_failure_is_retried_once_and_logged(self) -> None:
-        r = self.run_deps(fails=1)
-        out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 0, out)
-        self.assertEqual(self.downloads(), 2, self.calls())
-        self.assertIn("retrying the Maven wrapper once", out)
-        # The first failure's message is kept, not discarded with the attempt.
-        self.assertIn("Failed to fetch https://stub.invalid/maven.zip (attempt 1)", out)
-        # The task went on to do its work after the retry succeeded.
-        self.assertTrue(any("dependency:go-offline" in c for c in self.calls()), self.calls())
+        for name in MAVEN_TASKS:
+            with self.subTest(task=name):
+                r = self.run_task(name, fails=1)
+                out = r.stdout + r.stderr
+                self.assertEqual(r.returncode, 0, out)
+                self.assertEqual(self.downloads(), 2, self.calls())
+                self.assertIn("retrying the Maven wrapper once", out)
+                # The first failure's message is kept, not discarded with the attempt.
+                self.assertIn("Failed to fetch https://stub.invalid/maven.zip (attempt 1)", out)
+                # The task went on to do its work after the retry succeeded.
+                self.assertTrue(any(" install " in c for c in self.calls()), self.calls())
 
     def test_a_second_failure_exits_non_zero_after_exactly_one_retry(self) -> None:
-        r = self.run_deps(fails=2)
-        out = r.stdout + r.stderr
-        self.assertNotEqual(r.returncode, 0, out)
-        self.assertEqual(self.downloads(), 2, self.calls())  # one attempt, one retry, no third
-        self.assertIn("retrying the Maven wrapper once", out)
-        self.assertIn("(attempt 1)", out)  # the first failure is still in the log
-        self.assertIn("(attempt 2)", out)  # and so is the second
-        self.assertIn("failed again", out)
-        # Nothing after the failed download ran.
-        self.assertEqual([c for c in self.calls() if c != "mvnw --version"], [], self.calls())
+        for name in MAVEN_TASKS:
+            with self.subTest(task=name):
+                r = self.run_task(name, fails=2)
+                out = r.stdout + r.stderr
+                self.assertNotEqual(r.returncode, 0, out)
+                self.assertEqual(self.downloads(), 2, self.calls())  # one attempt, one retry
+                self.assertIn("retrying the Maven wrapper once", out)
+                self.assertIn("(attempt 1)", out)  # the first failure is still in the log
+                self.assertIn("(attempt 2)", out)  # and so is the second
+                self.assertIn("failed again", out)
+                # Nothing after the failed download ran.
+                self.assertEqual([c for c in self.calls() if c != "mvnw --version"], [], self.calls())
 
     def test_a_failing_build_is_not_mistaken_for_a_download_failure(self) -> None:
-        r = self.run_deps(fails=0, build_fails=True)
-        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        for name in MAVEN_TASKS:
+            with self.subTest(task=name):
+                r = self.run_task(name, fails=0, build_fails=True)
+                self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.downloads(), 1, self.calls())
+                self.assertEqual(sum(1 for c in self.calls() if " install " in c), 1, self.calls())
+                self.assertNotIn("retrying", r.stdout + r.stderr)
+
+    def test_the_shared_task_is_run_once_however_many_tasks_depend_on_it(self) -> None:
+        (self.app / "Taskfile.yml").write_text(
+            "version: '3'\nincludes:\n  zen:\n"
+            f"    taskfile: {self.jzen / 'Taskfile.app.yml'}\n"
+            "tasks:\n  both:\n    deps: [zen:mvnw:warm, zen:framework:install]\n"
+        )
+        r = self.run_task("both", fails=0)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.downloads(), 1, self.calls())
-        self.assertEqual(sum(1 for c in self.calls() if " install " in c), 1, self.calls())
-        self.assertNotIn("retrying", r.stdout + r.stderr)
+
+    def test_no_task_that_runs_maven_bypasses_the_retry(self) -> None:
+        # A new `mvnw` call in a task that does not go through the shared step would put the
+        # download back where one network failure fails the gate.
+        for taskfile, via in (
+            (REPO / "Taskfile.yml", "zen:mvnw:warm"),
+            (REPO / "Taskfile.app.yml", "mvnw-warm.sh"),
+        ):
+            for name, body in tasks_that_run_maven(taskfile).items():
+                if name == "mvnw:warm":
+                    continue
+                with self.subTest(taskfile=taskfile.name, task=name):
+                    ok = via in body or ("deps: [mvnw:warm" in body)
+                    self.assertTrue(ok, f"{taskfile.name}: {name} runs mvnw without going through {via}")
+
+    def test_the_dev_scripts_that_run_maven_go_through_it_too(self) -> None:
+        for name in ("lib.sh", "run-dev.sh"):
+            with self.subTest(script=name):
+                text = (REPO / "scripts" / name).read_text()
+                self.assertIn("./mvnw", text)  # the premise: this script does run Maven
+                self.assertIn("mvnw-warm.sh", text)

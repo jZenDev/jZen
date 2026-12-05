@@ -91,6 +91,9 @@ trap stop_all EXIT
 #
 # `-m` ON just for the `&` gives the subshell its own process group; OFF again right after
 # so the poll loops keep the terminal — see the header. `stop_all` owns teardown.
+# Maven is downloaded here, in the foreground, so a failed download is retried once and reported
+# as itself rather than lost in a background subshell (#334).
+sh "${RUN_DEV_JZEN_DIR}/scripts/mvnw-warm.sh" "${RUN_DEV_JZEN_DIR}/server/mvnw"
 set -m
 ( cd "${RUN_DEV_JZEN_DIR}/server" && ./mvnw -B -q install -DskipTests \
   && "${RUN_DEV_JZEN_DIR}/server/mvnw" -f "${RUN_DEV_POM}" quarkus:dev \

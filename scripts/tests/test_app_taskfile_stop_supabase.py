@@ -55,6 +55,8 @@ class RunDevNamesAStopTaskThatExists(unittest.TestCase):
         (self.jzen / "scripts").mkdir(parents=True)
         shutil.copy(REPO / "Taskfile.app.yml", self.jzen)
         shutil.copy(REPO / "scripts" / "run-dev.sh", self.jzen / "scripts")
+        # run-dev.sh makes sure Maven is downloaded before it starts the server (#334).
+        shutil.copy(REPO / "scripts" / "mvnw-warm.sh", self.jzen / "scripts")
         write_executable(self.jzen / "server" / "mvnw", STUB_MVNW)
 
         self.app = base / "app"

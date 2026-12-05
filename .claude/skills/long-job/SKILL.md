@@ -42,6 +42,11 @@ why you do not put a fixed `sleep` in front of any of them.
 | `./mvnw package -Dnative` | 9s | 76s | 76s |
 | `flutter build` | 9s | 97s | 97s |
 
+**CI runs are slower than these.** The `test:client:mobile` step (every Flutter suite
+compiled for `ios`, `android` and `macos` on the Dart VM) measured about 8 minutes on CI
+before the `macos` row and 11-14 minutes after; the `gates` job went from about 16 to
+19.5-24 minutes. When watching a CI run for a Flutter change, plan for the upper figure.
+
 The low p50s are not a contradiction: they are the runs that failed fast or were
 already warm. Plan for p90, and never assume the max cannot happen — `task test` really
 did take twenty minutes once.

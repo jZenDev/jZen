@@ -31,11 +31,14 @@ Future<T?> presentMaterialSheet<T>(
 
 /// Cupertino sheet. iOS.
 ///
-/// The sheet spans the full width of the window, so on a landscape iPhone the notch sits at one
-/// side and the home indicator at the bottom. The content is kept clear of both with a
-/// [SafeArea] (the surface colour still runs to the edges); the top is left to the sheet, which
-/// positions itself below the status bar. A dialog is not wrapped, because [_dialogInset]
-/// already keeps it away from the window edge.
+/// The sheet spans the full width of the window, so the notch of a landscape iPhone sits at one
+/// side of the content and the home indicator below it, in portrait and landscape alike. The
+/// content is kept clear of both with a [SafeArea] on the sides and the bottom, so a portrait
+/// sheet now ends above the home indicator (34 px on a 390x844 iPhone) where it used to run
+/// under it. The surface colour still runs to the edges, so a caller that paints its own page
+/// colour over the whole sheet shows a strip of the surface colour under it. The top is left to
+/// the sheet, which positions itself below the status bar. A dialog is not wrapped, because
+/// [_dialogInset] already keeps it away from the window edge.
 Future<T?> presentCupertinoSheet<T>(
   BuildContext context,
   WidgetBuilder builder,

@@ -101,7 +101,8 @@ Register `storeLocaleDelegate` in `MaterialApp.localizationsDelegates`.
   **Cancel**. On a tall screen the question and buttons stay in sight while only the candidates
   scroll. Under 480 logical pixels of height (a landscape phone, or large text) the prompt scrolls as
   one, because pinning the question and the two buttons would leave the candidates a sliver and the
-  action could not be completed; on a landscape iPhone it also clears the notch and home indicator.
+  action could not be completed. On a landscape iPhone the sheet it is shown in keeps it clear of the
+  notch and the home indicator, so the prompt adds no safe-area padding of its own.
 
 Only `title` is required. A field is shown by its proto name and value until `fieldLabel` and
 `fieldValue` give the app's words and formatting.
@@ -119,10 +120,6 @@ every candidate, Continue and Cancel can be reached.
 
 ## ⚠️ Known limits
 
-- The notch and home-indicator clearance of the choice prompt is applied by the prompt itself
-  (`ZenIssueChoicePrompt`), and so also inside dialogs, where it is zero on real desktops. It belongs
-  with the sheet: `presentCupertinoSheet` in `zen_ui_widgets` should clear the side safe area, after
-  which the prompt would drop its own padding.
 - CI never runs the macOS variant (the Cupertino dialog) of this suite: `test:client:mobile` covers
   only iOS and Android. Run `flutter test --dart-define=ZEN_PLATFORM=macos` here after changing a
   presentation.

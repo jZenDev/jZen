@@ -179,12 +179,13 @@ void main() {
 
   testWidgets('on a short screen the prompt keeps clear of a notch at its sides', (tester) async {
     phone(tester, const Size(844, 390));
-    tester.view.padding = const FakeViewPadding(left: 47, right: 47);
+    tester.view.padding = const FakeViewPadding(left: 47, right: 47, bottom: 21);
     addTearDown(tester.view.resetPadding);
     await openPrompt(tester);
 
     expect(tester.getTopLeft(inPrompt(find.text(question))).dx, greaterThanOrEqualTo(47 + 16));
     expect(tester.getTopRight(inPrompt(find.text('Continue'))).dx, lessThanOrEqualTo(844 - 47));
+    expect(tester.getBottomLeft(inPrompt(find.text('Continue'))).dy, lessThanOrEqualTo(390 - 21));
   });
 
   testWidgets('a screen reader hears the question once, as the radio group name', (tester) async {

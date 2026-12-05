@@ -350,7 +350,8 @@ on iOS 17 and macOS 14; on the other three a folder the person's own sync servic
 each device writing only its own files, the sync key moved between devices by pairing
 (`zen_store_shared_folder`). An application starts sync with one call, `ZenSync.start`
 (`zen_store_sync`, ADR-079), which resolves the transport from constants so the compiler can drop
-the others, and refuses the web:
+the others, and refuses the web. Every failure of the start carries a `ZenSyncStartCode` in
+`internalData['code']` (ADR-094), which an application words itself:
 
 | `ZEN_PLATFORM` | `ZEN_SYNC` unset | `folder` | `cloudkit` |
 |---|---|---|---|
@@ -397,7 +398,8 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   Windows and Linux; on Android `ZenSafFolderAccess` over the Storage Access Framework
   (`saf_util` + `saf_stream`), kept behind a port so its rules are tested against a fake tree.
 - **`zen_store_sync`** — `ZenSync.start` and `ZenSyncPlan`, the only package that names both
-  transports, so neither depends on the other (ADR-079).
+  transports, so neither depends on the other (ADR-079). The closed set of start-failure codes,
+  `ZenSyncStartCode`, lives in `zen_store` for the same reason (ADR-094).
 - **No `local_auth_windows`** (ADR-081, ADR-086) — the published plugin does not link with the
   current Visual Studio, and an override cannot protect a consumer, so `zen_ui_lock` depends on
   `local_auth`'s Android and Darwin packages instead of the umbrella. Windows answers "no owner

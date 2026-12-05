@@ -15,6 +15,28 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-094 — Every `ZenSync.start` failure carries a code from a closed set in `zen_store`; no iCloud account is a status
+
+**Date:** 2026-12-05. **Status:** proposed, until the user accepts it. **Refines:** ADR-079 (`ZenSync.start`), ADR-090 (CloudKit entitlement check).
+
+### Decision
+
+- Every failure of `ZenSync.start`, and of the transports behind it, carries `ZenError.internalData['code']`, one string of the closed set `ZenSyncStartCode`: `sync.refused_by_build` (this build can never sync), `sync.needs_folder` (shared folder without a way to reach it), `sync.key_invalid` (stored sync key not 32 bytes), `sync.cloudkit_not_entitled` (ADR-090) and `sync.unavailable` (the transport cannot run here and nothing above says why). A new cause is a new constant, in `all` and in the table on `ZenSync.start`.
+- The set lives in `zen_store`, which every transport already depends on and none depends on another, so no new dependency edge appears. `ZenSyncStartCode.of(error)` reads the code.
+- **Error classes are unchanged**: a caller that matches on class keeps working. The code, not the class, says why.
+- An application words each code in its own languages and never shows `error.message` (English text for a developer).
+- **No iCloud account is a status, not a start failure.** The plugin starts sync and `ZenSyncTransport.status` says `ZenSyncIssue.noAccount`, so there is no `sync.cloudkit_not_signed_in` code.
+
+### What this supersedes, and why
+
+- ADR-079's `ZenSync.start` described a refusal only as a `ZenValidationError`. *Why:* the class said nothing about the cause, so an application could not tell "this build cannot sync" from "the stored key is damaged", and gave wrong advice for one of them (#337).
+
+### Consequence
+
+A test per transport asserts the code of each failure it can return. **Not verified:** the Swift plugin's `not_entitled` code is spelled separately from the Dart side and only a Dart mock ties them; a CloudKit key that cannot be loaded from the Keychain is status `other` with no code, outside this decision.
+
+---
+
 ## ADR-093 — Maven is cached in CI, and every `mvnw` call retries its download once
 
 **Date:** 2026-12-05. **Status:** accepted. **Refines:** STANDARDS "Orchestration" (no task swallows a failure).

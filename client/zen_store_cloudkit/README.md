@@ -91,10 +91,12 @@ Developer portal and enabled for the app id:
 ```
 
 An app without them still runs. `CKContainer` would end its process, so the plugin first reads
-what the app is signed with, and `ZenSync.start` answers a `ZenFailure` naming what is missing: the
-CloudKit service, the container (listed under `icloud-container-identifiers`), or, with no container
+what the app is signed with, and `ZenSync.start` answers a `ZenUnknownError` coded `sync.cloudkit_not_entitled` (`ZenSyncStartCode`)
+whose message names what is missing: the CloudKit service, the container (listed under `icloud-container-identifiers`), or, with no container
 id passed, an application identifier (ADR-090). The check uses only public calls and refuses only
-on what it has read: if it cannot read the signature, it lets sync start, as before. It has not
+on what it has read: if it cannot read the signature, it lets sync start, as before. A build
+that does not link the plugin, or any other refusal by the platform, is coded `sync.unavailable`. No
+iCloud account is not a start failure: sync starts and `status` says `ZenSyncIssue.noAccount`. It has not
 been run on a real device or in an App Store build.
 
 Adding the CloudKit capability in Xcode also adds Push Notifications, which `CKSyncEngine` uses to

@@ -829,6 +829,11 @@ review item: each rule below has a test that fails when it is broken (ADR-054).
   `lightTheme` / `darkTheme` are themselves audited to AA. Flutter checks rendered text with
   `meetsGuideline(textContrastGuideline)`; the admin audits its palettes, because jsdom has no
   layout and axe cannot measure contrast there.
+  A control drawn by a design package's own painter (the unchecked Cupertino checkbox and radio)
+  cannot be audited from the widget tree, so `zen_ui_widgets` outlines it in the theme's `outline`
+  colour and measures the painted pixels (`strongestContrast`, `zen_apple_outline_contrast_test`).
+  The radio's ring borrows `cupertino_ui`'s private disc size, so a `cupertino_ui` upgrade re-runs
+  that test.
 - **Text reflows at 200%** (1.4.4, 1.4.10). A row sized for 100% text scrolls rather than
   clipping a destination off-screen.
 - **Automated in `task test`.** Flutter: semantics, keyboard, focus-ring and contrast suites in

@@ -22,11 +22,11 @@ if "$mvnw" --version >"$first" 2>&1; then
   exit 0
 fi
 
-echo ">> Maven wrapper failed to download Maven; first failure:"
+echo ">> Maven wrapper (mvnw --version) failed; first failure:"
 sed 's/^/   | /' "$first"
 echo ">> retrying the Maven wrapper once"
 sleep "${ZEN_MVN_RETRY_DELAY:-5}"
 if ! "$mvnw" --version; then
-  echo ">> Maven wrapper failed again after one retry; giving up." >&2
+  echo ">> Maven wrapper (mvnw --version) failed again after one retry; giving up." >&2
   exit 1
 fi

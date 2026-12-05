@@ -14,6 +14,7 @@ Skipped when go-task is not installed.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -200,10 +201,6 @@ class IncludeTiersReachTheDefaults(unittest.TestCase):
         self.assertIn("no server at backend/pom.xml", r.stdout + r.stderr)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # A wrapper whose Maven download fails for its first STUB_FAILS `--version` calls (the call that
 # makes the wrapper fetch Maven) with the message wget printed in the failures of issue #334.
 FLAKY_MVNW = """#!/bin/sh
@@ -232,7 +229,6 @@ MAVEN_TASKS = ["zen:framework:install", "zen:deps:server", "zen:generate:proto:j
 
 def tasks_that_run_maven(taskfile: Path) -> dict:
     """Task name -> body, for the tasks of a Taskfile whose commands call `mvnw`."""
-    import re
     text = taskfile.read_text()
     found = {}
     parts = re.split(r"^  ([A-Za-z0-9:_-]+):[ \t]*$", text, flags=re.M)
@@ -365,3 +361,7 @@ class MavenDownloadIsRetriedOnceBeforeEveryMavenTask(unittest.TestCase):
                 text = (REPO / "scripts" / name).read_text()
                 self.assertIn("./mvnw", text)  # the premise: this script does run Maven
                 self.assertIn("mvnw-warm.sh", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

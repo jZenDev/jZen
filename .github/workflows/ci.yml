@@ -65,9 +65,13 @@ jobs:
           path: ~/.m2/wrapper
           key: mvnw-${{ runner.os }}-${{ hashFiles('server/.mvn/wrapper/maven-wrapper.properties') }}
       # Third-party Maven artifacts only: the jZen libraries (group `zen`) are rebuilt and installed from
-      # this checkout on every run and must never be answered from a cache. Exact key, no restore-keys:
-      # a changed pom starts cold rather than from a neighbouring run's leftovers. Maven still resolves
-      # exactly the versions the poms declare; the cache only stands in for Central.
+      # this checkout on every run and must never be answered from a cache; `*.lastUpdated` are Maven's
+      # failed-download markers, which would replay a failure. One key PER JOB: an entry is never
+      # updated once written, and gates, backend and e2e each need different artifacts (go-offline,
+      # surefire providers, quarkus:dev), so a shared key would let whichever saved first decide what
+      # all three get. Exact key, no restore-keys: a changed pom starts cold rather than from a
+      # neighbouring run's leftovers. Maven still resolves exactly the versions the poms declare; the
+      # cache only stands in for Central.
       - name: Maven repository cache
         id: m2-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -75,7 +79,8 @@ jobs:
           path: |
             ~/.m2/repository
             !~/.m2/repository/zen
-          key: m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+            !~/.m2/repository/**/*.lastUpdated
+          key: m2-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
       - name: Report Maven cache
         run: |
           echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }} | Maven repository cache hit: ${{ steps.m2-cache.outputs.cache-hit == 'true' }}"
@@ -312,7 +317,8 @@ jobs:
           path: |
             ~/.m2/repository
             !~/.m2/repository/zen
-          key: m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+            !~/.m2/repository/**/*.lastUpdated
+          key: m2-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
       - name: Report Maven cache
         run: |
           echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }} | Maven repository cache hit: ${{ steps.m2-cache.outputs.cache-hit == 'true' }}"
@@ -349,7 +355,8 @@ jobs:
           path: |
             ~/.m2/repository
             !~/.m2/repository/zen
-          key: m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+            !~/.m2/repository/**/*.lastUpdated
+          key: m2-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
       - name: Report Maven cache
         run: |
           echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }} | Maven repository cache hit: ${{ steps.m2-cache.outputs.cache-hit == 'true' }}"

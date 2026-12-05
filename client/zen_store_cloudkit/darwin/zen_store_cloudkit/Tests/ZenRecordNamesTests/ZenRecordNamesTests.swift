@@ -40,4 +40,17 @@ final class ZenRecordNamesTests: XCTestCase {
     let other = ZenRecordNames(key: SymmetricKey(data: Data(repeating: 8, count: 32)))
     XCTAssertNotEqual(names.hashed("a:1"), other.hashed("a:1"))
   }
+
+  func testAKeychainThatCannotAnswerIsReportedAsUnreadable() {
+    // A device not yet unlocked since it started: the person is told to unlock it, and the status
+    // stays in the message for a support request.
+    let error = ZenRecordNamesError.keychain(errSecInteractionNotAllowed)
+    XCTAssertEqual(error.syncIssue, "keychainUnreadable")
+    XCTAssertTrue(error.localizedDescription.contains("\(errSecInteractionNotAllowed)"), error.localizedDescription)
+    XCTAssertEqual(ZenRecordNamesError.keychain(errSecNotAvailable).syncIssue, "keychainUnreadable")
+  }
+
+  func testAMissingEntitlementIsABuildDefectNotAKeychainTheDeviceCanUnlock() {
+    XCTAssertEqual(ZenRecordNamesError.keychain(errSecMissingEntitlement).syncIssue, "other")
+  }
 }

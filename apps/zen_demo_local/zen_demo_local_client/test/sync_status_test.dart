@@ -15,6 +15,7 @@ void main() {
   final issues = <ZenSyncIssue, String Function(StoreLocalizations)>{
     ZenSyncIssue.noAccount: (m) => m.syncNoAccount,
     ZenSyncIssue.keychainUnavailable: (m) => m.syncKeychainUnavailable,
+    ZenSyncIssue.keychainUnreadable: (m) => m.syncKeychainUnreadable,
     ZenSyncIssue.accountChanged: (m) => m.syncAccountChanged,
     ZenSyncIssue.cloudDataDeleted: (m) => m.syncCloudDataDeleted,
     ZenSyncIssue.quotaExceeded: (m) => m.syncQuotaExceeded,

@@ -3410,18 +3410,24 @@ tasks:
         scripts/audit-maven.py "$list"
 
   audit:admin:
-    desc: Check the admin scaffold's and panel's npm dependencies (needs network)
+    desc: Check the npm dependencies of the admin scaffold, the panel and brand/ (needs network)
     silent: true
     cmds:
-      # Both packages, because they resolve independently: `admin/` is the reusable scaffold the
+      # Each of the first two, because they resolve independently: `admin/` is the reusable scaffold the
       # panel imports FROM SOURCE via a TypeScript paths alias rather than a pnpm dep edge
       # (ADR-005), so a vulnerable package in one tree is invisible from the other. Checking only
       # the panel missed the scaffold's own copy of the react-router advisory.
+      #
+      # brand/ is a third pnpm tree (sharp-cli, which `generate:icons` runs). It was left out
+      # until nine alerts in the three lockfiles showed that five of them sat in brand/, which
+      # this task never looked at. It is a devDependency tool, not shipped, but a vulnerable
+      # rasteriser or glob is still a finding on the machine that runs it.
       #
       # pnpm audit already exits non-zero on a finding, so it is the gate as it stands. No
       # --audit-level: raising the floor is the same move as a suppression with no reason.
       - cd {{.ADMIN_DIR}} && pnpm audit
       - cd {{.DEMO_ADMIN_DIR}} && pnpm audit
+      - cd brand && pnpm audit
 
   audit:client:
     desc: Check every shipped Dart/Flutter dependency against the OSV database (needs network)

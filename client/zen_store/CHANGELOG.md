@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ZenSyncIssue.keychainUnreadable`: this device's Keychain could not be read or written, so the record-name key is missing, usually because the device has not been unlocked since it started. It is not `keychainUnavailable` (iCloud Keychain off) (ADR-095, #341)
 - `ZenSyncStartCode`: the closed set of codes a failed sync start carries in `ZenError.internalData['code']` (`sync.refused_by_build`, `sync.needs_folder`, `sync.key_invalid`, `sync.cloudkit_not_entitled`, `sync.unavailable`), and `ZenFolderCloud.start` codes its failure `sync.unavailable`. Error classes are unchanged; an application words the code, never `error.message` (ADR-094, #337).
 - `ZenFolderCloud.start` documents that `pollEvery: null` switches off polling only: a running transport still syncs when a record becomes unsent, so a test that needs a device offline stops the transport between syncs (#263).
 - **Behaviour change:** `ZenConflict.sides` holds every version in dispute, so one device can have several sides (`ZenConflictSide.device` repeats). A second value attributed to the same device, a record written again after a delete, and an edit that only cleared a field against a delete were hidden; all devices holding the same state now answer the same sides. A device that deleted a record while a disputed edit of its own is still held now has that edit as a side too, so it can be chosen. Do not index sides by device (ADR-089, #286).

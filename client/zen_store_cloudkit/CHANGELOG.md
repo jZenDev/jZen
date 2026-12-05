@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A record-name key the Keychain cannot load is reported as `ZenSyncIssue.keychainUnreadable` instead of `other` with only the platform's English text; a missing entitlement stays `other`. A test fails if an issue string the Swift side sends is not a `ZenSyncIssue` (ADR-095, #341)
 - `ZenCloudKitSync.start` codes a missing entitlement `sync.cloudkit_not_entitled` and a missing plugin or any other platform refusal `sync.unavailable` (`ZenSyncStartCode`); error classes are unchanged. No iCloud account stays a status (`ZenSyncIssue.noAccount`), not a start failure (ADR-094, #337).
 
 ## 0.1.0

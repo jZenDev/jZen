@@ -71,8 +71,9 @@ final sync = (await ZenSync.start(
 ```
 
 A missing iCloud account is not a start failure: sync starts and its `status` says why it is
-waiting. Every reason sync stops — no account, iCloud Keychain off, the account switched, the cloud
-data deleted, storage full, a record from a newer app version — is a `ZenSyncStatus` that
+waiting. Every reason sync stops — no account, iCloud Keychain off, this device's Keychain not
+readable yet (`keychainUnreadable`: usually the device has not been unlocked since it started), the
+account switched, the cloud data deleted, storage full, a record from a newer app version — is a `ZenSyncStatus` that
 `zen_ui_store`'s `ZenSyncStatusBanner` shows. An account switch stops sync rather than uploading one
 person's data into another's account; deleted cloud data stops sync rather than deleting the
 device's.

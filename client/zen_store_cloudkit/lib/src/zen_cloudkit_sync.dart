@@ -83,7 +83,9 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   /// listed, no container listed at all, or, for the default container, no application identifier.
   /// Any other refusal by the platform is a [ZenUnknownError] coded [ZenSyncStartCode.unavailable].
   /// A missing iCloud account is not a failure here: sync starts, and [status] says why it is
-  /// waiting.
+  /// waiting. Nor is a store that cannot write at start, because an erase it began failed and the
+  /// disk still refuses: the merge that failed waits like any change the store cannot write, and
+  /// [status] says so until it is written.
   static Future<ZenResult<ZenCloudKitSync>> start(
     ZenStore store, {
     String? containerId,
@@ -92,7 +94,15 @@ final class ZenCloudKitSync implements ZenSyncTransport {
   }) async {
     // An erase still being written already reports the store erased, and is taken back if it
     // fails. A merge of nothing takes its turn after it, so what is read next is on disk.
-    if (store.erasedEverywhere) await store.receive(const []);
+    var mustMerge = false;
+    if (store.erasedEverywhere) {
+      final turn = await store.receive(const []);
+      // An erased store refuses every merge, so after an erase that succeeded this is a refusal
+      // too. Told apart by nothing here: the merge is queued below either way, and `_receive`
+      // answers an erased store without touching it, so only a store that cannot write (the
+      // erase failed and was taken back, and the disk still refuses) keeps it waiting.
+      mustMerge = turn is ZenFailure;
+    }
     final sync = ZenCloudKitSync._(store, retryEvery);
     _channel.setMethodCallHandler(sync._handle);
     sync._erasures = store.erasures.listen((_) {
@@ -134,6 +144,12 @@ final class ZenCloudKitSync implements ZenSyncTransport {
       // A local write just succeeded, so what is waiting may now be written too.
       sync._write();
     });
+    if (mustMerge) {
+      // The merge that took its turn after the failed erase was refused. It is tried again with
+      // the writes that wait, so the failure is in [status] and the changes waiting with it are
+      // written after it, not onto a store that was never written.
+      await sync._take(_Delivery(() => sync._receive(const [], refused: false)));
+    }
     await sync._changed(store.unsent);
     if (sync._erased) {
       // Erased, and the app stopped before iCloud was cleaned: finish it now.

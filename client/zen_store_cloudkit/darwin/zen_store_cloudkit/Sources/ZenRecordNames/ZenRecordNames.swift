@@ -69,6 +69,20 @@ public struct ZenRecordNames: Sendable {
 public enum ZenRecordNamesError: Error, LocalizedError {
   case keychain(OSStatus)
 
+  /// The `ZenSyncIssue` this failure is reported as, by the Dart enum's name; `zen_store_cloudkit`'s
+  /// Dart test fails if the two drift apart.
+  ///
+  /// The Keychain refusing to answer (a device not yet unlocked since it started, no usable
+  /// keychain) is `keychainUnreadable`: unlocking the device and opening the app again ends it. It
+  /// is not `keychainUnavailable`, which says iCloud Keychain is off; a synchronizable item is still
+  /// stored with that off, so it is not what a failure here means. A missing entitlement is a defect
+  /// of this build that the person cannot mend, so it stays `other` and its status is in the message.
+  public var syncIssue: String {
+    switch self {
+    case .keychain(let status): return status == errSecMissingEntitlement ? "other" : "keychainUnreadable"
+    }
+  }
+
   public var errorDescription: String? {
     switch self {
     case .keychain(let status): return "the record-name key could not be read or saved in the iCloud Keychain (OSStatus \(status))"

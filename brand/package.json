@@ -6,5 +6,15 @@
   "description": "Rasterises the jZen master icon (jzen-icon.svg) into the PNG masters the platform icon tools consume.",
   "devDependencies": {
     "sharp-cli": "^6.1.0"
+  },
+  "pnpm": {
+    "//overrides": {
+      "sharp": "GHSA-wq5f-xc86-pv6w (librsvg CVE-2026-96889, fixed in 0.35.5). sharp-cli 6.1.0, its latest release, pins sharp to exactly 0.35.4, so no sharp-cli release can take the fix. The override stays inside sharp 0.35.x, the same minor sharp-cli was written against. This one is reached: the icon task rasterises jzen-icon.svg, and librsvg is the SVG renderer. The input is this repository's own master file, not anything a stranger supplies.",
+      "glob": "GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c (the `ignore` option, fixed in 14.0.6). sharp-cli 6.1.0 depends on glob 13.0.x and every 13.x is in the affected range, so the fix is a major sharp-cli cannot take. Build tooling; the icon task passes plain file paths and no `ignore` option, so neither flaw is reached. Pinned because a known-vulnerable glob is not worth the argument."
+    },
+    "overrides": {
+      "sharp": "^0.35.5",
+      "glob": "^14.0.6"
+    }
   }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `ZenSharedFolderSync.start` documents that `pollEvery: null` switches off polling only: a running transport still syncs when a record becomes unsent, so a test that needs a device offline stops the transport between syncs (#263).
+
 ## 0.1.0
 
 - Initial release. `ZenSharedFolderSync`: a `ZenSyncTransport` over a synced folder, one

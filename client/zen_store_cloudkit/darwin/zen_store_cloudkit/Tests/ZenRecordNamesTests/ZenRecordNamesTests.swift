@@ -41,13 +41,16 @@ final class ZenRecordNamesTests: XCTestCase {
     XCTAssertNotEqual(names.hashed("a:1"), other.hashed("a:1"))
   }
 
-  func testAKeychainFailureIsReportedAsKeychainUnavailable() {
-    // Whatever status the Keychain answered, the person sees the Keychain as the cause, and the
-    // status stays in the message for a support request.
-    for status: OSStatus in [errSecInteractionNotAllowed, errSecNotAvailable, errSecMissingEntitlement, errSecAuthFailed] {
-      let error = ZenRecordNamesError.keychain(status)
-      XCTAssertEqual(error.syncIssue, "keychainUnavailable")
-      XCTAssertTrue(error.localizedDescription.contains("\(status)"), error.localizedDescription)
-    }
+  func testAKeychainThatCannotAnswerIsReportedAsUnreadable() {
+    // A device not yet unlocked since it started: the person is told to unlock it, and the status
+    // stays in the message for a support request.
+    let error = ZenRecordNamesError.keychain(errSecInteractionNotAllowed)
+    XCTAssertEqual(error.syncIssue, "keychainUnreadable")
+    XCTAssertTrue(error.localizedDescription.contains("\(errSecInteractionNotAllowed)"), error.localizedDescription)
+    XCTAssertEqual(ZenRecordNamesError.keychain(errSecNotAvailable).syncIssue, "keychainUnreadable")
+  }
+
+  func testAMissingEntitlementIsABuildDefectNotAKeychainTheDeviceCanUnlock() {
+    XCTAssertEqual(ZenRecordNamesError.keychain(errSecMissingEntitlement).syncIssue, "other")
   }
 }

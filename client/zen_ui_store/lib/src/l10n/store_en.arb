@@ -232,6 +232,10 @@
   "@syncKeychainUnavailable": {
     "description": "Sync status: iCloud Keychain is off or was reset."
   },
+  "syncKeychainUnreadable": "Not syncing: this device's Keychain can't be read right now. Unlock the device and open the app again.",
+  "@syncKeychainUnreadable": {
+    "description": "Sync status: the device's Keychain could not be read, usually because the device has not been unlocked since it started."
+  },
   "syncAccountChanged": "Sync stopped: this device is now signed in to a different iCloud account. Nothing was sent to it.",
   "@syncAccountChanged": {
     "description": "Sync status: the iCloud account changed and sync stopped."

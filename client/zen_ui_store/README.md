@@ -125,6 +125,6 @@ every candidate, Continue and Cancel can be reached.
   (`ZenIssueChoicePrompt`), and so also inside dialogs, where it is zero on real desktops. It belongs
   with the sheet: `presentCupertinoSheet` in `zen_ui_widgets` should clear the side safe area, after
   which the prompt would drop its own padding.
-- CI never runs the macOS variant (the Cupertino dialog) of this suite: `test:client:mobile` covers
-  only iOS and Android. Run `flutter test --dart-define=ZEN_PLATFORM=macos` here after changing a
-  presentation.
+- The macOS variant (the Cupertino dialog) of this suite runs in CI through `test:client:mobile`,
+  on the Dart VM. It is still a compile-time define, so run
+  `flutter test --dart-define=ZEN_PLATFORM=macos` here after changing a presentation.

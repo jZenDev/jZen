@@ -15,6 +15,28 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-096 — Test helpers for dependents live in `package:zen_store/testing.dart`, and no `lib/` may import one
+
+**Date:** 2026-12-06. **Status:** accepted. **Refines:** ADR-065 (the Local application's store and its transports).
+
+### Decision
+
+- `ZenOfflineTransport` (a transport that opens the real one only inside an explicit `syncNow` or `eraseEverywhere` and stops it again, so a device is offline between syncs) is a public class of `zen_store`, exported by a library of its own, `package:zen_store/testing.dart`. It is not exported by `zen_store.dart`.
+- The rule is general: **a package's test helpers for the packages that depend on it live in its `lib/testing.dart`.** They do not live in an application's `test/support`, and they are not copied into each package's `test/support`.
+- **No file under `client/*/lib` or `apps/*/*/lib` imports or exports `package:<package>/testing.dart`.** `task verify:boundaries` checks it (check D, with fixture tests that plant each violation), so "a release build carries none of it" is a gate, not a promise.
+
+### What this supersedes, and why
+
+- **`OfflineTransport` in `apps/zen_demo_local/zen_demo_local_client/test/support/`** (#333) → **moved.** *Why:* the six test files that still called a device "offline" on `pollEvery: null` (#339) are in framework packages, and a framework package must never depend on an app.
+- **A `test/support` copy per package** (considered, not adopted). *Why:* the class has real semantics (stretches that never overlap, a transport that cannot start reported as an error, erase through the real transport), and four copies of it are four sources of truth that drift. The three packages that needed it already depend on `zen_store`.
+- **A new workspace package for test support** (considered, not adopted). *Why:* one class does not earn a package in the workspace, the task graph and the version lockstep; `package:http/testing.dart` is the same shape in the Dart ecosystem.
+
+### Consequence
+
+`zen_store`, `zen_ui_store`, `zen_store_shared_folder` and `zen_demo_local` tests use the one class, and each helper built on it has a proof that an edit made between syncs reaches no other device until its own sync. The class is public API of `zen_store`, listed in its changelog; it needs only `zen_core`, so `zen_store` stays pure Dart. `lib/testing.dart` carries no `package:test` dependency.
+
+---
+
 ## ADR-095 — A CloudKit Keychain key that cannot be read is `ZenSyncIssue.keychainUnreadable`, not `other`, and not `keychainUnavailable`
 
 **Date:** 2026-12-05. **Status:** accepted. **Refines:** ADR-083 (hashed record names), ADR-094 (a code for every `ZenSync.start` failure).

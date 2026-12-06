@@ -50,7 +50,7 @@ final class ZenOfflineTransport implements ZenSyncTransport {
   ///
   /// A transport that cannot be started is reported as the error it is, as a real one reports an
   /// unreachable shared place, but unlike a real one this does not first erase the store: nothing
-  /// is running to do it. a test's devices never reach that case when their transports start.
+  /// is running to do it. A test never reaches that case while its transports start.
   @override
   Future<ZenResult<void>> eraseEverywhere() async {
     const stopped = ZenResult<void>.err(ZenStorageError('The transport is stopped.'));
@@ -61,7 +61,7 @@ final class ZenOfflineTransport implements ZenSyncTransport {
     } on StateError catch (e) {
       return ZenResult.err(ZenStorageError('$e'));
     }
-    // Null only when [stop] ran first and the stretch never started.
+    // Null only when [stop] ran after this call and before its stretch began, so nothing ran.
     return result ?? stopped;
   }
 
@@ -78,6 +78,9 @@ final class ZenOfflineTransport implements ZenSyncTransport {
   Future<void> _once(Future<void> Function(ZenSyncTransport transport) work) {
     if (_stopped) return Future.value();
     final run = _running.then((_) async {
+      // A stretch queued before [stop] must not open the real transport after it, as a real
+      // transport's queued sync returns once stopped.
+      if (_stopped) return;
       final started = await _open();
       switch (started) {
         case ZenFailure(:final error):
@@ -93,6 +96,9 @@ final class ZenOfflineTransport implements ZenSyncTransport {
         case ZenSuccess(:final data):
           try {
             await work(data);
+            // What the transport reports once [work] is done: its own queued syncs (the one it
+            // starts with, the one a write triggers) may still be running, so this can be one sync
+            // behind. [data.stop] below waits for them.
             _setStatus(data.status);
           } finally {
             await data.stop();

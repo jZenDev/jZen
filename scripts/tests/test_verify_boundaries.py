@@ -110,6 +110,7 @@ class BoundaryGateTest(unittest.TestCase):
         self.assertEqual([], vb.check_provider_sdk(self.root))
         self.assertEqual([], vb.check_provider_secret(self.root))
         self.assertEqual([], vb.check_absolute_url(self.root))
+        self.assertEqual([], vb.check_testing_library(self.root))
         code, out = self.run_gate(self.root)
         self.assertEqual(0, code)
         self.assertIn("Boundary intact", out)
@@ -174,6 +175,43 @@ class BoundaryGateTest(unittest.TestCase):
         cfg = self.root / "client" / "zen_identity" / "lib" / "zen_identity_config.dart"
         cfg.write_text("const zenApiUrl = 'https://api.jzen.dev';\n")
         self.assertEqual([], vb.check_absolute_url(self.root))
+
+    # ── D: test support stays out of library source ─────────────────────────────────────────
+    def test_importing_a_testing_library_from_lib_is_caught(self) -> None:
+        for directive in ("import", "export"):
+            with self.subTest(directive=directive):
+                (self.core / "lib" / "zen_core.dart").write_text(
+                    f"{directive} 'package:zen_store/testing.dart';\n"
+                )
+                hits = vb.check_testing_library(self.root)
+                self.assertEqual(1, len(hits))
+                self.assertIn("package:zen_store/testing.dart", hits[0].text)
+
+    def test_testing_library_import_in_an_app_is_caught(self) -> None:
+        app = self.root / "apps" / "zen_demo" / "zen_demo_client" / "lib" / "main.dart"
+        app.write_text('import "package:zen_store/testing.dart" show ZenOfflineTransport;\n')
+        self.assertEqual(1, len(vb.check_testing_library(self.root)))
+        code, out = self.run_gate(self.root)
+        self.assertEqual(1, code)
+        self.assertIn("testing.dart is for tests only", out)
+
+    def test_any_packages_testing_library_is_covered(self) -> None:
+        (self.core / "lib" / "zen_core.dart").write_text("import 'package:zen_core/testing.dart';\n")
+        self.assertEqual(1, len(vb.check_testing_library(self.root)))
+
+    def test_a_packages_own_testing_library_may_export_its_source(self) -> None:
+        # The one reference there is: `lib/testing.dart` re-exporting a file under `src/`.
+        (self.core / "lib" / "src").mkdir()
+        (self.core / "lib" / "src" / "zen_offline_transport.dart").write_text("class T {}\n")
+        (self.core / "lib" / "testing.dart").write_text("export 'src/zen_offline_transport.dart';\n")
+        self.assertEqual([], vb.check_testing_library(self.root))
+
+    def test_a_testing_library_named_in_a_comment_is_documentation(self) -> None:
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "/// Tests import `package:zen_store/testing.dart`.\n"
+            "// import 'package:zen_store/testing.dart';\n"
+        )
+        self.assertEqual([], vb.check_testing_library(self.root))
 
     # ── the admin panel is a client too ─────────────────────────────────────────────────────
     def test_admin_provider_sdk_dependency_is_caught(self) -> None:

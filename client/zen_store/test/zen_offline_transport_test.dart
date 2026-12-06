@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:protobuf/well_known_types/google/protobuf/api.pb.dart';
@@ -150,6 +151,34 @@ void main() {
       expect(a.unsent, {'items:1'});
       expect((await transport.eraseEverywhere()).errorOrNull, isA<ZenStorageError>());
     });
+  });
+
+  test('a sync queued before stop does not open the real transport after it', () async {
+    final a = await open('a');
+    final firstOpening = Completer<void>();
+    final release = Completer<void>();
+    var opened = 0;
+    final transport = ZenOfflineTransport(() async {
+      opened++;
+      if (opened == 1) {
+        firstOpening.complete();
+        await release.future;
+      }
+      return startOn(a);
+    });
+    final first = transport.syncNow();
+    await firstOpening.future;
+    final queued = transport.syncNow();
+    final erasing = transport.eraseEverywhere();
+
+    final stopping = transport.stop();
+    release.complete();
+    await Future.wait([first, queued, stopping]);
+
+    expect(opened, 1);
+    expect((await erasing).errorOrNull, isA<ZenStorageError>());
+    expect(a.erasedEverywhere, isFalse);
+    expect(transport.status, ZenSyncStatus.off);
   });
 
   test(

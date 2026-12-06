@@ -96,5 +96,12 @@ Without the key, with read-only alone and with the sandbox off, `zenSaveFile` th
 `ENTITLEMENT_REQUIRED_WRITE`; with the key added as written there, it threw nothing and was still
 waiting for the person when the app was stopped.
 
-**Not verified:** a file written through the macOS save panel (nobody pressed Save), the sheet on a
-real iOS device or on Android, a macOS build signed for distribution, and any browser but Chrome.
+Checked by hand on 2026-12-06 (macOS 27.2, Flutter 3.50.1, Xcode 27.2), from this README alone: a
+throwaway app made with `flutter create --platforms=macos`, depending on this package, with the
+read-write key added to `DebugProfile.entitlements` and `Release.entitlements` and nothing else.
+The built debug app was sandboxed and carried the key. `zenSaveFile` opened the save panel; Save
+with the default folder answered `true`, and the file was in the app's container with exactly the
+bytes passed in.
+
+**Not verified:** a file written through the save panel of a release build or of a build signed
+for distribution, the sheet on a real iOS device or on Android, and any browser but Chrome.

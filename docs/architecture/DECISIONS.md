@@ -15,6 +15,27 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-097 — The `testing.dart` gate guarantees that no library source depends on test support, and nothing more
+
+**Date:** 2026-12-06. **Status:** accepted. **Corrects:** ADR-096 (wording, and the reach of check D).
+
+### Decision
+
+- ADR-096 said `task verify:boundaries` makes "a release build carries none of it" a gate. **What the gate guarantees is that no `lib/` depends on test support**, so nothing in a release build refers to it. That Dart's compilers drop a class nothing uses is a separate fact; no gate checks it and the rule does not rely on it.
+- Check D reads "depends on test support" as: importing or exporting `package:<package>/testing.dart`, **or any file a `lib/testing.dart` exports**, spelled as a `package:` URI or a relative path. The set of files is derived from the `testing.dart` files, not named in the script. A package's own `lib/testing.dart` is the one file that may export its helpers. A directive split over several lines is not recognised.
+- A failure of check D closes with its own message about test support, not the one about the identity provider.
+
+### What this supersedes, and why
+
+- **"No `lib/` imports a `testing.dart`"** (ADR-096, Decision, third bullet) → **widened.** *Why:* `export 'src/zen_offline_transport.dart';` added to `zen_store`'s main library put the helper in its public API and passed the gate, because the line names no `testing.dart`.
+- **"so 'a release build carries none of it' is a gate, not a promise"** (ADR-096, Decision, third bullet) → **reworded as above.** *Why:* the gate checks dependence, not what a compiler emits.
+
+### Consequence
+
+`scripts/tests/test_verify_boundaries.py` plants each leak, among them that export, and asserts the gate catches it; the same export added to the real `client/zen_store/lib/zen_store.dart` failed `verify:boundaries` naming the file and line.
+
+---
+
 ## ADR-096 — Test helpers for dependents live in `package:zen_store/testing.dart`, and no `lib/` may import one
 
 **Date:** 2026-12-06. **Status:** accepted. **Refines:** ADR-065 (the Local application's store and its transports).

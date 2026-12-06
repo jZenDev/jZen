@@ -88,6 +88,7 @@ class BoundaryGateTest(unittest.TestCase):
         self.root = Path(self._tmp.name)
         build_tree(self.root)
         self.core = self.root / "client" / "zen_core"
+        self.ident = self.root / "client" / "zen_identity"
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -193,7 +194,27 @@ class BoundaryGateTest(unittest.TestCase):
         self.assertEqual(1, len(vb.check_testing_library(self.root)))
         code, out = self.run_gate(self.root)
         self.assertEqual(1, code)
-        self.assertIn("testing.dart is for tests only", out)
+        self.assertIn("depends on a package's test support", out)
+        # Its own closing line, not the one about the identity provider.
+        self.assertIn("A package's testing.dart is for tests only", out)
+        self.assertNotIn("jZen backend is the ONLY thing a client", out)
+        self.assertNotIn("The client/server boundary is broken", out)
+
+    def test_a_provider_failure_keeps_the_client_server_trailer(self) -> None:
+        (self.core / "pubspec.yaml").write_text(CLEAN_PUBSPEC + "  supabase_flutter: ^2.5.0\n")
+        code, out = self.run_gate(self.root)
+        self.assertEqual(1, code)
+        self.assertIn("jZen backend is the ONLY thing a client", out)
+        self.assertNotIn("A package's testing.dart is for tests only", out)
+
+    def test_both_kinds_of_failure_print_both_trailers_once(self) -> None:
+        (self.core / "pubspec.yaml").write_text(CLEAN_PUBSPEC + "  supabase_flutter: ^2.5.0\n")
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "final a = 'https://api.example.com';\nimport 'package:zen_store/testing.dart';\n"
+        )
+        out = self.run_gate(self.root)[1]
+        self.assertEqual(1, out.count("jZen backend is the ONLY thing a client"))
+        self.assertEqual(1, out.count("A package's testing.dart is for tests only"))
 
     def test_any_packages_testing_library_is_covered(self) -> None:
         (self.core / "lib" / "zen_core.dart").write_text("import 'package:zen_core/testing.dart';\n")
@@ -204,6 +225,71 @@ class BoundaryGateTest(unittest.TestCase):
         (self.core / "lib" / "src").mkdir()
         (self.core / "lib" / "src" / "zen_offline_transport.dart").write_text("class T {}\n")
         (self.core / "lib" / "testing.dart").write_text("export 'src/zen_offline_transport.dart';\n")
+        self.assertEqual([], vb.check_testing_library(self.root))
+
+    def plant_testing_library(self) -> None:
+        """What `zen_store` has: a `lib/testing.dart` that exports a file from `src/`."""
+        (self.core / "lib" / "src").mkdir()
+        (self.core / "lib" / "src" / "zen_offline_transport.dart").write_text("class T {}\n")
+        (self.core / "lib" / "testing.dart").write_text("export 'src/zen_offline_transport.dart';\n")
+
+    def test_exporting_what_testing_dart_exports_from_the_main_library_is_caught(self) -> None:
+        # The likeliest leak: the helper added to the package's own public API, no testing.dart
+        # mentioned anywhere in the line.
+        self.plant_testing_library()
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "class ZenResult {}\nexport 'src/zen_offline_transport.dart';\n"
+        )
+        hits = vb.check_testing_library(self.root)
+        self.assertEqual(1, len(hits))
+        self.assertEqual("client/zen_core/lib/zen_core.dart", hits[0].path)
+        self.assertEqual(2, hits[0].line)
+        code, out = self.run_gate(self.root)
+        self.assertEqual(1, code)
+        self.assertIn("client/zen_core/lib/zen_core.dart:2:", out)
+
+    def test_importing_what_testing_dart_exports_is_caught_however_it_is_spelled(self) -> None:
+        self.plant_testing_library()
+        (self.core / "lib" / "src" / "other.dart").write_text(
+            "import 'zen_offline_transport.dart';\n"
+        )
+        (self.core / "lib" / "src" / "nested").mkdir()
+        (self.core / "lib" / "src" / "nested" / "deep.dart").write_text(
+            "import '../zen_offline_transport.dart' show T;\n"
+        )
+        (self.ident / "lib" / "zen_identity.dart").write_text(
+            "import 'package:zen_core/src/zen_offline_transport.dart';\n"
+        )
+        hits = vb.check_testing_library(self.root)
+        self.assertEqual(
+            [
+                "client/zen_core/lib/src/nested/deep.dart",
+                "client/zen_core/lib/src/other.dart",
+                "client/zen_identity/lib/zen_identity.dart",
+            ],
+            sorted(h.path for h in hits),
+        )
+
+    def test_the_helpers_are_derived_from_testing_dart_not_named(self) -> None:
+        # A different package, a different file name: still covered, because the set is what the
+        # testing.dart files export.
+        (self.ident / "lib" / "src").mkdir()
+        (self.ident / "lib" / "src" / "fake_clock.dart").write_text("class C {}\n")
+        (self.ident / "lib" / "testing.dart").write_text("export 'src/fake_clock.dart';\n")
+        (self.core / "lib" / "zen_core.dart").write_text("export 'package:zen_identity/src/fake_clock.dart';\n")
+        self.assertEqual(1, len(vb.check_testing_library(self.root)))
+
+    def test_without_a_testing_library_a_relative_export_is_nothing_to_flag(self) -> None:
+        (self.core / "lib" / "src").mkdir()
+        (self.core / "lib" / "src" / "zen_offline_transport.dart").write_text("class T {}\n")
+        (self.core / "lib" / "zen_core.dart").write_text("export 'src/zen_offline_transport.dart';\n")
+        self.assertEqual([], vb.check_testing_library(self.root))
+
+    def test_the_export_in_a_comment_is_documentation(self) -> None:
+        self.plant_testing_library()
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "// export 'src/zen_offline_transport.dart';\n"
+        )
         self.assertEqual([], vb.check_testing_library(self.root))
 
     def test_a_testing_library_named_in_a_comment_is_documentation(self) -> None:

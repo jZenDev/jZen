@@ -67,10 +67,10 @@ cd apps/zen_demo_local/zen_demo_local_client && flutter test --dart-define=ZEN_P
 - `test/two_devices_test.dart` runs two real sessions, each with its own encrypted store, through
   `ZenFolderCloud` and through the shared-folder transport: merge, conflict, delete against edit,
   erase and re-sync.
-  Between syncs a device is offline for real: `ZenOfflineTransport` (`package:zen_store/testing.dart`)
-  stops its transport and reopens it only for a sync, because a running transport syncs the moment a
-  record becomes unsent, `pollEvery: null` or not. A merge test that reaches its merge without that never
-  took the offline path.
+  Between syncs a device is offline for real: `ZenOfflineTransport`
+  (`package:zen_store/testing.dart`) stops its transport and reopens it only for a sync, because a
+  running transport syncs the moment a record becomes unsent, `pollEvery: null` or not. A merge test
+  that reaches its merge without that never took the offline path.
 - `test/chores_flow_test.dart` drives the screens; `test/accessibility_test.dart` checks contrast,
   target size, names and 200% text in light and dark.
 

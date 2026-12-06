@@ -289,6 +289,13 @@ class BoundaryGateTest(unittest.TestCase):
         )
         self.assertEqual(1, len(vb.check_testing_library(self.root)))
 
+    def test_a_trailing_comment_on_an_import_line_is_documentation(self) -> None:
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "import 'dart:async'; // tests use 'package:zen_store/testing.dart'\n"
+            "export 'dart:io'; // not 'package:zen_store/testing.dart'\n"
+        )
+        self.assertEqual([], vb.check_testing_library(self.root))
+
     def test_the_helpers_are_derived_from_testing_dart_not_named(self) -> None:
         # A different package, a different file name: still covered, because the set is what the
         # testing.dart files export.

@@ -3155,12 +3155,13 @@ tasks:
            package's `testing.dart` (`package:zen_store/testing.dart` holds `ZenOfflineTransport`),
            by a `package:` URI or a relative path, or any file a `testing.dart` exports, however it
            is spelled. That set is read from the `testing.dart` files, so the likeliest leak,
-           `export 'src/zen_offline_transport.dart';` in the package's main library, is caught. A package's own `lib/testing.dart` is the one
-           file that may export its helpers. What the gate guarantees is that nothing in a release
-           build refers to test support; it does not rely on the compilers dropping unused code.
-           Not about the provider, but the same kind of rule: a boundary between what ships and
-           what is test-only. Every URI on a directive's line counts (a conditional import's second branch
-           too); a directive split across lines is not recognised.
+           `export 'src/zen_offline_transport.dart';` in the package's main library, is caught. A
+           package's own `lib/testing.dart` is the one file that may export its helpers. What the
+           gate guarantees is that nothing in a release build refers to test support; it does not
+           rely on the compilers dropping unused code. Not about the provider, but the same kind of
+           rule: a boundary between what ships and what is test-only. Every URI of a directive
+           before its `;` counts (a conditional import's second branch too, a trailing comment
+           not); a directive split across lines is not recognised.
 
       THE ADMIN PANEL IS A CLIENT. Scope is `client/*/lib` and `apps/*/*/lib` for Dart, and
       `admin/src` and `apps/*/*_admin/src` for TypeScript. Covering only Dart read as a statement

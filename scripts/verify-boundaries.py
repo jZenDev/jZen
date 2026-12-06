@@ -90,8 +90,15 @@ DART_COMMENT = re.compile(r"^\s*//")
 # file that may). So nothing in a release build refers to it.
 DART_DIRECTIVE = re.compile(r"^\s*(import|export)\s")
 # Every URI a directive names, not only the first: `import 'dart:async' if (dart.library.io)
-# 'package:zen_store/testing.dart';` depends on its second one.
+# 'package:zen_store/testing.dart';` depends on its second one. Only those before the directive's
+# `;`: what follows it on the line is a comment, which may well quote a URI.
 DART_URI = re.compile(r"['\"]([^'\"]+)['\"]")
+
+
+def _directive_uris(text: str) -> "list[str]":
+    return DART_URI.findall(text.split(";", 1)[0])
+
+
 DART_TESTING_LIBRARY = re.compile(r"^package:[a-z0-9_]+/testing\.dart$")
 TESTING_FILE = "lib/testing.dart"
 # JSDoc blocks mean a continuation line starting with `*` is comment too.
@@ -255,9 +262,10 @@ def check_testing_library(root: Path) -> "list[Hit]":
       derived from the `testing.dart` files rather than named here.
 
     A package's own `lib/testing.dart` is the one file that may export its helpers. Comments are
-    exempt, as in check C. Every URI on a directive's line counts, so the second branch of a
-    conditional import is seen. A directive split across lines is not recognised; `dart format`
-    keeps one this short on a line, which is why that is a note and not a case.
+    exempt, as in check C. Every URI of a directive before its `;` counts, so the second branch of
+    a conditional import is seen and a trailing comment is not. A directive split across lines is
+    not recognised; `dart format` keeps one this short on a line, which is why that is a note and
+    not a case.
     """
     sources = dart_sources(root)
     libs: "dict[str, Path]" = {}
@@ -273,17 +281,17 @@ def check_testing_library(root: Path) -> "list[Hit]":
             for text in _read_lines(testing):
                 m = DART_DIRECTIVE.match(text)
                 if m and m.group(1) == "export":
-                    for uri in DART_URI.findall(text):
+                    for uri in _directive_uris(text):
                         target = _resolve_directive(uri, testing, libs)
                         if target is not None:
                             helpers.add(target)
 
     exporters = {t.resolve() for t in testing_files}
 
-    def keep(rel: str, text: str, source: Path) -> bool:
+    def keep(text: str, source: Path) -> bool:
         if DART_DIRECTIVE.match(text) is None or source.resolve() in exporters:
             return False
-        for uri in DART_URI.findall(text):
+        for uri in _directive_uris(text):
             if DART_TESTING_LIBRARY.match(uri):
                 return True
             target = _resolve_directive(uri, source, libs)
@@ -297,7 +305,7 @@ def check_testing_library(root: Path) -> "list[Hit]":
     for f in sources:
         rel = f.relative_to(root).as_posix()
         for n, text in enumerate(_read_lines(f), start=1):
-            if keep(rel, text, f):
+            if keep(text, f):
                 hits.append(Hit(rel, n, text))
     return hits
 

@@ -24,8 +24,8 @@ import 'zen_sync_transport.dart';
 /// problem here before it syncs; a test of that line uses a transport of its own that reports the
 /// status it wants.
 ///
-/// It lives in the library `package:zen_store/testing.dart`, which no application imports, so a
-/// release build carries none of it.
+/// It lives in the library `package:zen_store/testing.dart`. No library source depends on it
+/// (`task verify:boundaries` checks), so nothing in a release build refers to it.
 final class ZenOfflineTransport implements ZenSyncTransport {
   final Future<ZenResult<ZenSyncTransport>> Function() _open;
   final StreamController<ZenSyncStatus> _changes = StreamController<ZenSyncStatus>.broadcast();

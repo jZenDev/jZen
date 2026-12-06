@@ -815,8 +815,9 @@ What the check recognises: a base class whose name ends in `Widget`, plus `FormF
 
 A package's test helpers for the packages that depend on it live in its own `lib/testing.dart`
 (`package:zen_store/testing.dart`, `ZenOfflineTransport`), never in an application's
-`test/support` and never copied per package. No `lib/` imports a `testing.dart`, so a build carries
-none of it, and `task verify:boundaries` checks that (ADR-096).
+`test/support` and never copied per package. No library source depends on test support: no `lib/`
+imports a `testing.dart` or any file one exports, so nothing in a release build refers to it, and
+`task verify:boundaries` checks that (ADR-096, worded as ADR-097 corrects it).
 
 ## Accessibility — WCAG 2.2 AA, on desktop and web
 

@@ -88,7 +88,10 @@ DART_COMMENT = re.compile(r"^\s*//")
 # support: not on `package:<p>/testing.dart`, and not on any file a `testing.dart` exports (the
 # package's own `lib/testing.dart` re-exports its `src/` file by a relative path, and is the one
 # file that may). So nothing in a release build refers to it.
-DART_DIRECTIVE = re.compile(r"^\s*(import|export)\s+['\"]([^'\"]+)['\"]")
+DART_DIRECTIVE = re.compile(r"^\s*(import|export)\s")
+# Every URI a directive names, not only the first: `import 'dart:async' if (dart.library.io)
+# 'package:zen_store/testing.dart';` depends on its second one.
+DART_URI = re.compile(r"['\"]([^'\"]+)['\"]")
 DART_TESTING_LIBRARY = re.compile(r"^package:[a-z0-9_]+/testing\.dart$")
 TESTING_FILE = "lib/testing.dart"
 # JSDoc blocks mean a continuation line starting with `*` is comment too.
@@ -244,15 +247,17 @@ def check_testing_library(root: Path) -> "list[Hit]":
     not relied on. Nothing else would notice the day one library depended on it, so it is checked
     here:
 
-    - a `package:<p>/testing.dart` import or export is a hit anywhere in `lib/`;
-    - so is an import or export of any file that some `lib/testing.dart` exports, however it is
-      spelled (`package:` URI or relative path). That is the likelier leak: `export
-      'src/zen_offline_transport.dart';` added to the package's main library puts the helper in
-      its public API, and the set is derived from the `testing.dart` files rather than named here.
+    - an import or export of a `testing.dart` is a hit anywhere in `lib/`, however it is spelled
+      (`package:<p>/testing.dart`, or `testing.dart` by a relative path);
+    - so is an import or export of any file that some `lib/testing.dart` exports (`package:` URI
+      or relative path). That is the likelier leak: `export 'src/zen_offline_transport.dart';`
+      added to the package's main library puts the helper in its public API, and the set is
+      derived from the `testing.dart` files rather than named here.
 
     A package's own `lib/testing.dart` is the one file that may export its helpers. Comments are
-    exempt, as in check C. A directive split across lines is not recognised; `dart format` keeps
-    one this short on a line, which is why that is a note and not a case.
+    exempt, as in check C. Every URI on a directive's line counts, so the second branch of a
+    conditional import is seen. A directive split across lines is not recognised; `dart format`
+    keeps one this short on a line, which is why that is a note and not a case.
     """
     sources = dart_sources(root)
     libs: "dict[str, Path]" = {}
@@ -268,20 +273,25 @@ def check_testing_library(root: Path) -> "list[Hit]":
             for text in _read_lines(testing):
                 m = DART_DIRECTIVE.match(text)
                 if m and m.group(1) == "export":
-                    target = _resolve_directive(m.group(2), testing, libs)
-                    if target is not None:
-                        helpers.add(target)
+                    for uri in DART_URI.findall(text):
+                        target = _resolve_directive(uri, testing, libs)
+                        if target is not None:
+                            helpers.add(target)
 
     exporters = {t.resolve() for t in testing_files}
 
     def keep(rel: str, text: str, source: Path) -> bool:
-        m = DART_DIRECTIVE.match(text)
-        if m is None or source.resolve() in exporters:
+        if DART_DIRECTIVE.match(text) is None or source.resolve() in exporters:
             return False
-        uri = m.group(2)
-        if DART_TESTING_LIBRARY.match(uri):
-            return True
-        return _resolve_directive(uri, source, libs) in helpers
+        for uri in DART_URI.findall(text):
+            if DART_TESTING_LIBRARY.match(uri):
+                return True
+            target = _resolve_directive(uri, source, libs)
+            # A testing.dart named by a relative path is as much a dependency as the same file
+            # named by its package URI, and so is anything it exports.
+            if target in helpers or target in exporters:
+                return True
+        return False
 
     hits: "list[Hit]" = []
     for f in sources:

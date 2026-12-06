@@ -270,6 +270,25 @@ class BoundaryGateTest(unittest.TestCase):
             sorted(h.path for h in hits),
         )
 
+    def test_testing_dart_named_by_a_relative_path_is_caught(self) -> None:
+        # The most direct leak there is: the whole test library re-exported by the main one, or
+        # imported by a source file, without the `package:` spelling the first check looks for.
+        self.plant_testing_library()
+        (self.core / "lib" / "zen_core.dart").write_text("export 'testing.dart';\n")
+        (self.core / "lib" / "src" / "other.dart").write_text("import '../testing.dart';\n")
+        hits = vb.check_testing_library(self.root)
+        self.assertEqual(
+            ["client/zen_core/lib/src/other.dart", "client/zen_core/lib/zen_core.dart"],
+            sorted(h.path for h in hits),
+        )
+        self.assertEqual(1, self.run_gate(self.root)[0])
+
+    def test_the_second_branch_of_a_conditional_import_is_seen(self) -> None:
+        (self.core / "lib" / "zen_core.dart").write_text(
+            "import 'dart:async' if (dart.library.io) 'package:zen_store/testing.dart';\n"
+        )
+        self.assertEqual(1, len(vb.check_testing_library(self.root)))
+
     def test_the_helpers_are_derived_from_testing_dart_not_named(self) -> None:
         # A different package, a different file name: still covered, because the set is what the
         # testing.dart files export.

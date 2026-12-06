@@ -22,7 +22,7 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 ### Decision
 
 - ADR-096 said `task verify:boundaries` makes "a release build carries none of it" a gate. **What the gate guarantees is that no `lib/` depends on test support**, so nothing in a release build refers to it. That Dart's compilers drop a class nothing uses is a separate fact; no gate checks it and the rule does not rely on it.
-- Check D reads "depends on test support" as: importing or exporting `package:<package>/testing.dart`, **or any file a `lib/testing.dart` exports**, spelled as a `package:` URI or a relative path. The set of files is derived from the `testing.dart` files, not named in the script. A package's own `lib/testing.dart` is the one file that may export its helpers. A directive split over several lines is not recognised.
+- Check D reads "depends on test support" as: importing or exporting a package's `testing.dart`, **or any file a `lib/testing.dart` exports**, each spelled as a `package:` URI or a relative path, in any URI of a directive's line. The set of files is derived from the `testing.dart` files, not named in the script. A package's own `lib/testing.dart` is the one file that may export its helpers. A directive split over several lines is not recognised.
 - A failure of check D closes with its own message about test support, not the one about the identity provider.
 
 ### What this supersedes, and why

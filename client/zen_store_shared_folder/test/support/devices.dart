@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:protobuf/well_known_types/google/protobuf/api.pb.dart';
 import 'package:test/test.dart';
+import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 import 'package:zen_store_shared_folder/zen_store_shared_folder.dart';
 
@@ -43,23 +45,46 @@ Future<Directory> keyDirectory(Directory folder, [List<int>? syncKeyBytes]) asyn
     Directory('${folder.path}/${await ZenSharedFolderSync.keyIdOf(syncKeyBytes ?? syncKey)}');
 
 /// One device: its store, the transport, and the folder replica it syncs through.
+///
+/// A device is either running or offline. A running one has a [ZenSharedFolderSync] started on its
+/// store, which syncs the moment a record becomes unsent, whatever `pollEvery` says, and reports
+/// what the transport reports ([sync]). An offline one (`openDevice(offline: true)`) has a
+/// transport that is online only inside [transport]`.syncNow`, so what it writes between two syncs
+/// is made without having seen the others, and reaches no one until it syncs.
 final class Device {
   final String name;
   final Directory storeDirectory;
   final Directory folder;
   final ZenStore store;
-  final ZenSharedFolderSync sync;
+  final ZenSyncTransport transport;
+  final ZenSharedFolderSync? _running;
   final RecordingAccess access;
 
-  Device(this.name, this.storeDirectory, this.folder, this.store, this.sync, this.access);
+  Device(
+    this.name,
+    this.storeDirectory,
+    this.folder,
+    this.store,
+    this.transport,
+    this._running,
+    this.access,
+  );
+
+  /// Whether the device is online only inside its syncs.
+  bool get offline => _running == null;
+
+  /// The running transport, for what the transport interface does not offer (`lastReport`,
+  /// `rekey`, `whenIdle`). An offline device has none: it starts one per sync.
+  ZenSharedFolderSync get sync =>
+      _running ?? (throw StateError('Device $name is offline: sync through its transport.'));
 
   ZenCollection<Api> get items => store.collection('items', Api.fromBuffer);
 
   /// Syncs, then waits until the transport is at rest: a write or a merge also queues a sync of
-  /// its own, which may run after the one the test asked for.
+  /// its own, which may run after the one the test asked for. An offline device has no other.
   Future<void> syncUntilQuiet() async {
-    await sync.syncNow();
-    await sync.whenIdle();
+    await transport.syncNow();
+    await _running?.whenIdle();
   }
 
   /// A snapshot of everything the device shows, conflicts included, to compare devices.
@@ -72,6 +97,10 @@ final class Device {
 
 /// Opens a device named [name] under [root], syncing through [folder] (default: the one every
 /// device of the test shares, `root/folder`).
+///
+/// With [offline] the device is online only inside its own syncs (see [Device]); a test that is
+/// about edits made without having seen each other uses it, since a running transport would send
+/// them in the background. A running device is what a test of the transport itself needs.
 Future<Device> openDevice(
   Directory root,
   String name, {
@@ -80,6 +109,7 @@ Future<Device> openDevice(
   bool paired = true,
   List<int>? withSyncKey,
   ZenFolderAccess Function(Directory)? accessFor,
+  bool offline = false,
 }) async {
   final storeDirectory = Directory('${root.path}/store_$name');
   final store = (await ZenStore.open(
@@ -91,16 +121,23 @@ Future<Device> openDevice(
   // A chosen folder exists; tests that want it gone remove it.
   replica.createSync(recursive: true);
   final access = RecordingAccess(accessFor?.call(replica) ?? ZenDirectoryAccess(replica));
-  final sync = (await ZenSharedFolderSync.start(
+  Future<ZenResult<ZenSharedFolderSync>> start() => ZenSharedFolderSync.start(
     store,
     access,
     syncKey: paired ? (withSyncKey ?? syncKey) : null,
     pollEvery: null,
     watch: false,
-  )).dataOrNull!;
+  );
+  if (offline) {
+    final transport = ZenOfflineTransport(start);
+    addTearDown(transport.stop);
+    addTearDown(store.close);
+    return Device(name, storeDirectory, replica, store, transport, null, access);
+  }
+  final sync = (await start()).dataOrNull!;
   addTearDown(sync.stop);
   addTearDown(store.close);
-  return Device(name, storeDirectory, replica, store, sync, access);
+  return Device(name, storeDirectory, replica, store, sync, sync, access);
 }
 
 /// Syncs every device, [rounds] times over, so that what one sends the others have fetched and
@@ -108,11 +145,11 @@ Future<Device> openDevice(
 Future<void> syncAll(List<Device> devices, {int rounds = 3}) async {
   for (var round = 0; round < rounds; round++) {
     for (final device in devices) {
-      await device.sync.syncNow();
+      await device.transport.syncNow();
     }
   }
   for (final device in devices) {
-    await device.sync.whenIdle();
+    await device._running?.whenIdle();
   }
 }
 

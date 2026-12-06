@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import 'package:zen_store/src/zen_merge_policy.dart';
 import 'package:zen_store/src/zen_proto_fields.dart';
 import 'package:zen_store/src/zen_record_state.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 
 // Field stands in for an application's message: `number` (3) holds "when" as an integer and
@@ -80,32 +81,38 @@ void main() {
   setUp(() async => root = await Directory.systemTemp.createTemp('zen_merge_policy_test'));
   tearDown(() async => root.delete(recursive: true));
 
-  Future<(ZenStore, ZenFolderCloud)> device(
+  /// A device is offline between its syncs: the transport is online only inside `syncNow`, since a
+  /// running one syncs the moment a record becomes unsent whatever `pollEvery` says.
+  ZenSyncTransport offlineTransport(ZenStore store, {String folder = 'cloud'}) =>
+      ZenOfflineTransport(
+        () => ZenFolderCloud.start(store, Directory('${root.path}/$folder'), pollEvery: null),
+      );
+
+  /// [folder] names the shared folder, so that a test that sets up several pairs of devices can
+  /// give each pair its own: a device that has not synced yet must not find another pair's records.
+  Future<(ZenStore, ZenSyncTransport)> device(
     String name, {
     Map<int, ZenMergePolicy> mergePolicies = policies,
+    String folder = 'cloud',
   }) async {
     final store = (await ZenStore.open(
       Directory('${root.path}/$name'),
       deviceName: name,
       key: key,
     )).dataOrNull!;
-    final cloud = (await ZenFolderCloud.start(
-      store,
-      Directory('${root.path}/cloud'),
-      pollEvery: null,
-    )).dataOrNull!;
-    addTearDown(cloud.stop);
-    return (store, cloud);
+    final transport = offlineTransport(store, folder: folder);
+    addTearDown(transport.stop);
+    return (store, transport);
   }
 
   ZenCollection<Field> entries(ZenStore store, {Map<int, ZenMergePolicy> p = policies}) =>
       store.collection('entries', Field.fromBuffer, mergePolicies: p);
 
-  Future<void> syncAll(List<(ZenStore, ZenFolderCloud)> devices, {bool reversed = false}) async {
+  Future<void> syncAll(List<(ZenStore, ZenSyncTransport)> devices, {bool reversed = false}) async {
     final order = reversed ? devices.reversed.toList() : devices;
     for (var round = 0; round < 2; round++) {
-      for (final (_, cloud) in order) {
-        await cloud.syncNow();
+      for (final (_, transport) in order) {
+        await transport.syncNow();
       }
     }
   }
@@ -130,8 +137,8 @@ void main() {
     'or keeps true against the default, and the result is the same whoever syncs first',
     () async {
       for (final reversed in [false, true]) {
-        final a = await device('a$reversed');
-        final b = await device('b$reversed');
+        final a = await device('a$reversed', folder: 'cloud$reversed');
+        final b = await device('b$reversed', folder: 'cloud$reversed');
         await entries(a.$1).put('1', entry(flag: false));
         await syncAll([a, b]);
         await entries(a.$1).put('1', entry(flag: true));
@@ -160,16 +167,8 @@ void main() {
       key: key,
       now: () => clockB,
     )).dataOrNull!;
-    final cloudA = (await ZenFolderCloud.start(
-      storeA,
-      Directory('${root.path}/cloud'),
-      pollEvery: null,
-    )).dataOrNull!;
-    final cloudB = (await ZenFolderCloud.start(
-      storeB,
-      Directory('${root.path}/cloud'),
-      pollEvery: null,
-    )).dataOrNull!;
+    final cloudA = offlineTransport(storeA);
+    final cloudB = offlineTransport(storeB);
     addTearDown(cloudA.stop);
     addTearDown(cloudB.stop);
     await entries(storeA).put('1', entry(at: 100));

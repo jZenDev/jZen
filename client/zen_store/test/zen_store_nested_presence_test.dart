@@ -6,6 +6,7 @@ import 'package:protobuf/well_known_types/google/protobuf/type.pb.dart' show Fie
 import 'package:test/test.dart';
 import 'package:zen_core/zen_core.dart';
 import 'package:zen_store/src/zen_proto_fields.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 
 // Hand-built stand-ins for what protoc would emit for
@@ -110,25 +111,26 @@ void main() {
   setUp(() async => root = await Directory.systemTemp.createTemp('zen_store_nested_test'));
   tearDown(() async => root.delete(recursive: true));
 
-  Future<(ZenStore, ZenFolderCloud)> device(String name) async {
+  /// A device is offline between its syncs: the transport is online only inside `syncNow`, since a
+  /// running one syncs the moment a record becomes unsent whatever `pollEvery` says. These tests
+  /// are about edits made without having seen each other, which a background sync would blur.
+  Future<(ZenStore, ZenSyncTransport)> device(String name) async {
     final store = (await ZenStore.open(
       Directory('${root.path}/$name'),
       deviceName: name,
       key: key,
     )).dataOrNull!;
-    final cloud = (await ZenFolderCloud.start(
-      store,
-      Directory('${root.path}/cloud'),
-      pollEvery: null,
-    )).dataOrNull!;
-    addTearDown(cloud.stop);
-    return (store, cloud);
+    final transport = ZenOfflineTransport(
+      () => ZenFolderCloud.start(store, Directory('${root.path}/cloud'), pollEvery: null),
+    );
+    addTearDown(transport.stop);
+    return (store, transport);
   }
 
-  Future<void> syncAll(List<(ZenStore, ZenFolderCloud)> devices) async {
+  Future<void> syncAll(List<(ZenStore, ZenSyncTransport)> devices) async {
     for (var round = 0; round < 2; round++) {
-      for (final (_, cloud) in devices) {
-        await cloud.syncNow();
+      for (final (_, transport) in devices) {
+        await transport.syncNow();
       }
     }
   }

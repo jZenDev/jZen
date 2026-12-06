@@ -1,23 +1,24 @@
 import 'dart:io';
 
 import 'package:protobuf/well_known_types/google/protobuf/api.pb.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 import 'package:zen_ui_store/zen_ui_store.dart';
 
 /// Several real stores, one per device name, syncing through one folder — for conflicts that the
 /// two-device `ConflictFixture` cannot make: many records at once, and a third device.
 ///
+/// Every device is online only inside [sync] and [syncAll], so that what it writes between two of
+/// them is made without having seen the others. A running transport would not do: it syncs the
+/// moment a record becomes unsent whatever `pollEvery` says.
+///
 /// Api stands in for an application's message (name = field 1, version = field 4).
 final class DevicesFixture {
   final Directory root;
   final Map<String, ZenStore> stores;
-  final List<ZenFolderCloud> clouds;
+  final Map<String, ZenSyncTransport> transports;
 
-  /// Whether a device is online only inside [syncAll] and [sync], so that what it writes
-  /// between two of them is made without having seen the others.
-  final bool offline;
-
-  DevicesFixture._(this.root, this.stores, this.clouds, this.offline);
+  DevicesFixture._(this.root, this.stores, this.transports);
 
   ZenStore operator [](String device) => stores[device]!;
 
@@ -28,16 +29,12 @@ final class DevicesFixture {
   ///
   /// Stores are looked up by [keys], which default to [deviceNames]. Two devices a person named
   /// alike need distinct keys: `create(['iPhone', 'iPhone'], keys: ['phone A', 'phone B'])`.
-  static Future<DevicesFixture> create(
-    List<String> deviceNames, {
-    bool offline = false,
-    List<String>? keys,
-  }) async {
+  static Future<DevicesFixture> create(List<String> deviceNames, {List<String>? keys}) async {
     keys ??= deviceNames;
     assert(keys.length == deviceNames.length && keys.toSet().length == keys.length);
     final root = await Directory.systemTemp.createTemp('zen_ui_store_devices');
     final stores = <String, ZenStore>{};
-    final clouds = <ZenFolderCloud>[];
+    final transports = <String, ZenSyncTransport>{};
     for (final (index, name) in deviceNames.indexed) {
       final key = keys[index];
       final store = (await ZenStore.open(
@@ -47,36 +44,20 @@ final class DevicesFixture {
         now: () => DateTime.utc(2026, 10, 1, 9 + index).millisecondsSinceEpoch,
       )).dataOrNull!;
       stores[key] = store;
-      if (!offline) clouds.add(await _start(root, store));
+      transports[key] = ZenOfflineTransport(
+        () => ZenFolderCloud.start(store, Directory('${root.path}/cloud'), pollEvery: null),
+      );
     }
-    return DevicesFixture._(root, stores, clouds, offline);
+    return DevicesFixture._(root, stores, transports);
   }
 
-  static Future<ZenFolderCloud> _start(Directory root, ZenStore store) async =>
-      (await ZenFolderCloud.start(
-        store,
-        Directory('${root.path}/cloud'),
-        pollEvery: null,
-      )).dataOrNull!;
-
-  /// One sync of [device] in an [offline] fixture.
-  Future<void> sync(String device) async {
-    assert(offline);
-    final cloud = await _start(root, this[device]);
-    await cloud.syncNow();
-    await cloud.stop();
-  }
+  /// One sync of [device]; the others hear nothing until they sync themselves.
+  Future<void> sync(String device) => transports[device]!.syncNow();
 
   Future<void> syncAll() async {
     for (var round = 0; round < 3; round++) {
-      if (offline) {
-        for (final device in stores.keys) {
-          await sync(device);
-        }
-      } else {
-        for (final cloud in clouds) {
-          await cloud.syncNow();
-        }
+      for (final device in stores.keys) {
+        await sync(device);
       }
     }
   }
@@ -98,8 +79,8 @@ final class DevicesFixture {
       ZenConflictSource<Api>(collection: items(device), title: (value) => value.name);
 
   Future<void> dispose() async {
-    for (final cloud in clouds) {
-      await cloud.stop();
+    for (final transport in transports.values) {
+      await transport.stop();
     }
     await root.delete(recursive: true);
   }

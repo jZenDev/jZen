@@ -45,7 +45,7 @@ void main() {
     testWidgets('a record holding a NaN can be settled by keeping $wanted', (tester) async {
       tall(tester);
       fixture = (await tester.runAsync(() async {
-        final f = await DevicesFixture.create(['Work Mac', 'My iPhone'], offline: true);
+        final f = await DevicesFixture.create(['Work Mac', 'My iPhone']);
         ZenCollection<DoubleValue> on(String device) =>
             f[device].collection('readings', DoubleValue.fromBuffer);
         await on('Work Mac').put('1', DoubleValue(value: 1));
@@ -75,7 +75,7 @@ void main() {
   Future<void> setUpPlain(WidgetTester tester) async {
     tall(tester);
     fixture = (await tester.runAsync(() async {
-      final f = await DevicesFixture.create(['Work Mac', 'My iPhone'], offline: true);
+      final f = await DevicesFixture.create(['Work Mac', 'My iPhone']);
       await f.seed(['r1', 'r2']);
       for (final id in ['r1', 'r2']) {
         await f.edit('Work Mac', id, 'mac-$id');

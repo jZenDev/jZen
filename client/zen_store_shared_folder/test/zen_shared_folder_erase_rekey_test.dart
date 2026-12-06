@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zen_core/zen_core.dart';
 import 'package:zen_store/zen_store.dart';
-import 'package:zen_store_shared_folder/zen_store_shared_folder.dart';
 
 import 'support/devices.dart';
 
@@ -87,12 +86,12 @@ void main() {
     });
 
     test('nothing an erased device sends is merged by one that has not heard yet', () async {
-      final a = await openDevice(root, 'a');
-      final b = await openDevice(root, 'b');
+      final a = await openDevice(root, 'a', offline: true);
+      final b = await openDevice(root, 'b', offline: true);
       await a.items.put('1', item('shared'));
       await syncAll([a, b]);
 
-      await a.sync.eraseEverywhere();
+      await a.transport.eraseEverywhere();
       await b.items.put('2', item('written before b heard'));
       await b.syncUntilQuiet();
 

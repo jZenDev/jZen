@@ -1,13 +1,12 @@
 import 'dart:io';
 
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 import 'package:zen_store_folder/zen_store_folder.dart';
 import 'package:zen_store_shared_folder/zen_store_shared_folder.dart';
 import 'package:zen_ui_lock/zen_ui_lock.dart';
 import 'package:zen_demo_local_client/src/core/device_session.dart';
-
-import 'offline_transport.dart';
 
 /// How a test's two devices reach each other. Both are what a build can run on the host: the
 /// development emulation of CloudKit, and the shared-folder transport every non-Apple build uses.
@@ -29,7 +28,7 @@ final class TwoDevices {
     // What makes a device offline is that no transport is running between explicit syncs, not
     // `pollEvery: null`: that stops polling only, and a running transport still syncs the moment
     // a record becomes unsent. So the real transport is started inside each `syncNow` and stopped
-    // after it (`OfflineTransport`); `pollEvery: null` and `watch: false` merely keep that one
+    // after it (`ZenOfflineTransport`); `pollEvery: null` and `watch: false` merely keep that one
     // stretch from starting timers of its own.
     Future<ZenResult<ZenSyncTransport>> start(
       ZenStore store, {
@@ -46,7 +45,7 @@ final class TwoDevices {
           watch: false,
         ),
       };
-      return ZenResult.ok(OfflineTransport(open));
+      return ZenResult.ok(ZenOfflineTransport(open));
     }
 
     Future<DeviceSession> open(String name, String deviceName) async {

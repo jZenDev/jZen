@@ -83,6 +83,13 @@ ABSOLUTE_URL_DART = re.compile(r"['\"]https?://")
 # typed, because a literal backtick is command substitution before grep ever sees it.
 ABSOLUTE_URL_TS = re.compile(r"['\"`]https?://")
 DART_COMMENT = re.compile(r"^\s*//")
+# A package's test helpers for the packages that depend on it live in its `lib/testing.dart`
+# (`package:http/testing.dart` is the precedent). Importing or re-exporting one from library source
+# would compile test-only code into a release build, so check D allows no reference at all: the
+# package's own `lib/testing.dart` re-exports its `src/` file by a relative path, not through this.
+DART_TESTING_LIBRARY = re.compile(
+    r"^\s*(import|export)\s+['\"]package:[a-z0-9_]+/testing\.dart['\"]"
+)
 # JSDoc blocks mean a continuation line starting with `*` is comment too.
 TS_COMMENT = re.compile(r"^\s*(//|/\*|\*)")
 
@@ -212,6 +219,20 @@ def check_absolute_url(root: Path) -> "list[Hit]":
     return _scan(dart_sources(root), root, keep_dart) + _scan(ts_sources(root), root, keep_ts)
 
 
+def check_testing_library(root: Path) -> "list[Hit]":
+    """D. No client or app library source may import a package's `testing.dart`.
+
+    A `testing.dart` is test support (`ZenOfflineTransport`): tests import it, and a build carries
+    none of it only while no `lib/` does. Nothing else would notice the day one did, so the claim
+    "no application imports it" is checked here. Comments are exempt, as in check C.
+    """
+    return _scan(
+        dart_sources(root),
+        root,
+        lambda rel, t: DART_TESTING_LIBRARY.match(t) is not None,
+    )
+
+
 CHECKS = (
     (check_provider_sdk,
      "a client package depends on an identity-provider SDK:",
@@ -222,6 +243,9 @@ CHECKS = (
     (check_absolute_url,
      "client code hard-codes an absolute URL (the base is zenApiUrl / config.ts):",
      "the only base URL in client and admin code is the compile-time one"),
+    (check_testing_library,
+     "library source imports a package's test support (testing.dart is for tests only):",
+     "no library source imports a package's testing.dart"),
 )
 
 

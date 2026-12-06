@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `package:zen_store/testing.dart` with `ZenOfflineTransport`: for tests, a transport that opens the real one only inside an explicit `syncNow` or `eraseEverywhere` and stops it again, so a device is offline between syncs. `pollEvery: null` cannot do that; it was moved here from `zen_demo_local`'s test support so that every package's tests share one (#339, #263).
 - `ZenSyncIssue.keychainUnreadable`: this device's Keychain could not be read or written, so the record-name key is missing, usually because the device has not been unlocked since it started. It is not `keychainUnavailable` (iCloud Keychain off) (ADR-095, #341)
 - `ZenSyncStartCode`: the closed set of codes a failed sync start carries in `ZenError.internalData['code']` (`sync.refused_by_build`, `sync.needs_folder`, `sync.key_invalid`, `sync.cloudkit_not_entitled`, `sync.unavailable`), and `ZenFolderCloud.start` codes its failure `sync.unavailable`. Error classes are unchanged; an application words the code, never `error.message` (ADR-094, #337).
 - `ZenFolderCloud.start` documents that `pollEvery: null` switches off polling only: a running transport still syncs when a record becomes unsent, so a test that needs a device offline stops the transport between syncs (#263).

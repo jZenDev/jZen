@@ -31,8 +31,8 @@ void main() {
     });
 
     test('edits to different fields merge, and the same field is a conflict', () async {
-      final a = await openDevice(root, 'a');
-      final b = await openDevice(root, 'b');
+      final a = await openDevice(root, 'a', offline: true);
+      final b = await openDevice(root, 'b', offline: true);
       await a.items.put('1', item('start', '1.0'));
       await syncAll([a, b]);
 
@@ -54,8 +54,8 @@ void main() {
     });
 
     test('a resolution settles the conflict on every device', () async {
-      final a = await openDevice(root, 'a');
-      final b = await openDevice(root, 'b');
+      final a = await openDevice(root, 'a', offline: true);
+      final b = await openDevice(root, 'b', offline: true);
       await a.items.put('1', item('x'));
       await syncAll([a, b]);
       await a.items.put('1', item('from a'));
@@ -442,8 +442,8 @@ void main() {
     });
 
     test('a delete against an edit it never saw is a conflict, never a silent loss', () async {
-      final a = await openDevice(root, 'a');
-      final b = await openDevice(root, 'b');
+      final a = await openDevice(root, 'a', offline: true);
+      final b = await openDevice(root, 'b', offline: true);
       await a.items.put('1', item('original'));
       await syncAll([a, b]);
 

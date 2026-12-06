@@ -3135,7 +3135,7 @@ tasks:
       The naming makes it likelier, not less: `SupabaseIdentityRepository` is named for the
       provider standing behind the backend, and reads like a class that ought to call it.
 
-      Three checks, textual so they cost nothing to run. They live in
+      Four checks, textual so they cost nothing to run. They live in
       `scripts/verify-boundaries.py` — reading source and returning a verdict is Python's side of
       the line in STANDARDS "Scripting" — and `task test:scripts` covers them with fixture tests
       that plant each violation and assert it is caught. That is what keeps the gate itself
@@ -3151,6 +3151,11 @@ tasks:
            (`zen_identity_config.dart`, and `config.ts` on the TypeScript side). Comments and
            generated code are exempt; tests are too, since a test server's URL is not a call the
            product makes.
+        D. No client or app library source may import a package's `testing.dart`
+           (`package:zen_store/testing.dart` holds `ZenOfflineTransport`). Test support lives there
+           so every package's tests can share it, and a release build carries none of it only while
+           no `lib/` imports it; nothing else would notice the day one did. Not about the provider,
+           but the same kind of rule: a boundary between what ships and what is test-only.
 
       THE ADMIN PANEL IS A CLIENT. Scope is `client/*/lib` and `apps/*/*/lib` for Dart, and
       `admin/src` and `apps/*/*_admin/src` for TypeScript. Covering only Dart read as a statement

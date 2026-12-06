@@ -22,7 +22,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     fixture = (await tester.runAsync(() async {
-      final f = await DevicesFixture.create(['Work Mac', 'My iPhone', 'Old iPad'], offline: true);
+      final f = await DevicesFixture.create(['Work Mac', 'My iPhone', 'Old iPad']);
       await f.seed(ids);
       for (final id in ids) {
         await f.edit('Work Mac', id, 'mac-$id');

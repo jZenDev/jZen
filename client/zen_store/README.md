@@ -315,3 +315,8 @@ app, is skipped and named in `ZenSyncReport.problems`; the others still merge.
 ```sh
 cd client/zen_store && dart test
 ```
+
+`package:zen_store/testing.dart` is test support for the packages that depend on this one: it holds
+`ZenOfflineTransport`, which is online only inside an explicit sync, so a test can say a device is
+offline between syncs (`pollEvery: null` does not make one). Import it from tests only; no `lib/`
+may, and `task verify:boundaries` checks it.

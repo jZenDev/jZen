@@ -811,6 +811,13 @@ What the check recognises: a base class whose name ends in `Widget`, plus `FormF
 *outside* the scanned packages whose name does not end in `Widget` is not seen; give such a base a
 `...Widget` name, or scan the package that declares it.
 
+## Test support shared between packages
+
+A package's test helpers for the packages that depend on it live in its own `lib/testing.dart`
+(`package:zen_store/testing.dart`, `ZenOfflineTransport`), never in an application's
+`test/support` and never copied per package. No `lib/` imports a `testing.dart`, so a build carries
+none of it, and `task verify:boundaries` checks that (ADR-096).
+
 ## Accessibility — WCAG 2.2 AA, on desktop and web
 
 Every interactive surface jZen ships — the `zen_ui_*` packages on desktop and web, and the admin

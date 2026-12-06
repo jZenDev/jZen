@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:protobuf/well_known_types/google/protobuf/api.pb.dart';
 import 'package:test/test.dart';
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 
 // Api stands in for an application's message: two independent text fields (name, version) are
@@ -30,9 +32,21 @@ void main() {
     return result.dataOrNull ?? (throw StateError('open failed: ${result.errorOrNull}'));
   }
 
-  /// A device: a store and the folder cloud it syncs through, synced only when a test says so.
-  Future<(ZenStore, ZenFolderCloud)> device(String name, {int Function()? now}) async {
+  /// A device: a store and a transport that is online only inside its own `syncNow`, so what a
+  /// test writes between two syncs reaches no one (`pollEvery: null` would not do that: a running
+  /// transport still syncs the moment a record becomes unsent).
+  Future<(ZenStore, ZenSyncTransport)> device(String name, {int Function()? now}) async {
     final store = await open(name, now: now);
+    final transport = ZenOfflineTransport(
+      () => ZenFolderCloud.start(store, dir('cloud'), pollEvery: null),
+    );
+    addTearDown(transport.stop);
+    return (store, transport);
+  }
+
+  /// A device whose transport keeps running, for the test that is about what a running one does.
+  Future<(ZenStore, ZenSyncTransport)> runningDevice(String name) async {
+    final store = await open(name);
     final cloud = (await ZenFolderCloud.start(store, dir('cloud'), pollEvery: null)).dataOrNull!;
     addTearDown(cloud.stop);
     return (store, cloud);
@@ -40,7 +54,7 @@ void main() {
 
   ZenCollection<Api> items(ZenStore store) => store.collection('items', Api.fromBuffer);
 
-  Future<void> syncAll(List<(ZenStore, ZenFolderCloud)> devices) async {
+  Future<void> syncAll(List<(ZenStore, ZenSyncTransport)> devices) async {
     for (var round = 0; round < 2; round++) {
       for (final (_, cloud) in devices) {
         await cloud.syncNow();
@@ -292,12 +306,22 @@ void main() {
         await items(a.$1).put('1', item('final', '1.0'));
         await a.$2.syncNow();
 
-        // b has not fetched a's save, so its tag is stale: the folder refuses it like CloudKit.
+        // b's fetch cursor stands past a's save, as it does when a saves after b's fetch and before
+        // b's send (CloudKit has no lock to keep that window shut). The cursor is the folder's
+        // sequence number, a decimal string. So b's sync fetches nothing, sends its own edit
+        // under the tag it holds, and the folder, which holds a newer one, refuses it.
+        await b.$1.saveTransportState(Uint8List.fromList(utf8.encode('1000000')));
         await items(b.$1).put('1', item('draft', '2.0'));
+        expect(items(b.$1).get('1').dataOrNull, item('draft', '2.0'));
+        expect(b.$1.unsent, {'items:1'});
         await b.$2.syncNow();
 
         expect(items(b.$1).get('1').dataOrNull, item('final', '2.0'));
         expect(b.$1.unsent, isEmpty);
+        expect(b.$1.conflictCount, 0);
+        // What the folder holds is the merge, so a reads it back whole.
+        await a.$2.syncNow();
+        expect(items(a.$1).get('1').dataOrNull, item('final', '2.0'));
       },
     );
 
@@ -352,13 +376,18 @@ void main() {
       expect(items(offline).get('1').dataOrNull?.name, 'offline copy');
     });
 
-    test('the transport picks up a local write on its own', () async {
-      final a = await device('a');
+    test('a running transport picks up a local write on its own', () async {
+      final a = await runningDevice('a');
 
       await items(a.$1).put('1', item('auto'));
-      await a.$2.syncNow();
 
+      // No syncNow: the write itself is what starts the sync.
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      while (a.$1.unsent.isNotEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
       expect(a.$1.unsent, isEmpty);
+      expect(a.$2.status.state, ZenSyncState.upToDate);
     });
   });
 

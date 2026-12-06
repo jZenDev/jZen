@@ -48,8 +48,8 @@ final class ZenFolderCloud implements ZenSyncTransport {
   /// [pollEvery] to pick up other devices' changes.
   ///
   /// A null [pollEvery] switches off polling only. A running transport still syncs the moment a
-  /// record becomes unsent, so it does not make a device offline; a test that needs one offline
-  /// between its syncs starts the transport, calls [syncNow] and [stop]s it.
+  /// record becomes unsent, so it does not make a device offline. A test that needs one offline
+  /// between its syncs uses `ZenOfflineTransport` from `package:zen_store/testing.dart`.
   ///
   /// Fails with a [ZenStorageError] coded [ZenSyncStartCode.unavailable] when [folder] cannot be
   /// created.

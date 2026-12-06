@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:protobuf/well_known_types/google/protobuf/api.pb.dart';
 import 'package:test/test.dart';
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 
 // Api stands in for an application's message: `name` (field 1) and `version` (field 4) are plain
@@ -33,14 +34,18 @@ void main() {
     return result.dataOrNull ?? (throw StateError('open failed: ${result.errorOrNull}'));
   }
 
-  Future<(ZenStore, ZenFolderCloud)> device(String name) async {
+  /// A device is offline between its syncs: the transport is online only inside `syncNow`, since a
+  /// running one syncs the moment a record becomes unsent whatever `pollEvery` says.
+  Future<(ZenStore, ZenSyncTransport)> device(String name) async {
     final store = await open(name);
-    final cloud = (await ZenFolderCloud.start(store, dir('cloud'), pollEvery: null)).dataOrNull!;
-    addTearDown(cloud.stop);
-    return (store, cloud);
+    final transport = ZenOfflineTransport(
+      () => ZenFolderCloud.start(store, dir('cloud'), pollEvery: null),
+    );
+    addTearDown(transport.stop);
+    return (store, transport);
   }
 
-  Future<void> syncAll(List<(ZenStore, ZenFolderCloud)> devices) async {
+  Future<void> syncAll(List<(ZenStore, ZenSyncTransport)> devices) async {
     for (var round = 0; round < 2; round++) {
       for (final (_, cloud) in devices) {
         await cloud.syncNow();

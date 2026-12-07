@@ -30,6 +30,7 @@ export 'src/state/zen_issue_source.dart'
         ZenChoiceIssueAction,
         ZenIssue,
         ZenIssueAction,
+        ZenIssueConfirmation,
         ZenIssueSource,
         ZenPlainIssueAction,
         ZenTextIssueAction;

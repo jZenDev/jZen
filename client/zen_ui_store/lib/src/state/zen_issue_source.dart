@@ -55,9 +55,31 @@ final class ZenIssue {
   }) : assert(actions.isNotEmpty, 'an issue without an action leaves the person nothing to do');
 }
 
+/// What `ZenIssueScreen` asks before it runs a plain action that has one, in the application's own
+/// words. Give one to an action that deletes or changes something the person cannot get back.
+@immutable
+final class ZenIssueConfirmation {
+  /// The question, in a few words ("Delete both withdrawals?").
+  final String title;
+
+  /// What will happen if the person goes ahead.
+  final String message;
+
+  /// The text of the button that goes ahead ("Delete"). The other button is the package's Cancel.
+  final String confirmLabel;
+
+  /// Describes the question.
+  const ZenIssueConfirmation({
+    required this.title,
+    required this.message,
+    required this.confirmLabel,
+  });
+}
+
 /// One button on a [ZenIssue].
 ///
-/// A plain action runs at once. A [choose] or [text] action first has `ZenIssueScreen` ask the
+/// A plain action runs at once, unless it has a [ZenIssueConfirmation], which `ZenIssueScreen`
+/// shows first. A [choose] or [text] action first has `ZenIssueScreen` ask the
 /// person for what it needs; cancelling the question runs nothing and leaves the issue. The three
 /// kinds are separate types, so each one carries only what it can use and a `switch` over an
 /// action is exhaustive.
@@ -67,9 +89,11 @@ sealed class ZenIssueAction {
   String get label;
 
   /// A plain action: [run] takes nothing. A failure is shown to the person, and the issue stays.
+  /// With a [confirmation], [run] is called only once the person confirms.
   const factory ZenIssueAction({
     required String label,
     required Future<ZenResult<Object?>> Function() run,
+    ZenIssueConfirmation? confirmation,
   }) = ZenPlainIssueAction;
 
   /// An action that needs one of [choices] (id, label) before it can run; [run] gets the chosen id.
@@ -91,7 +115,7 @@ sealed class ZenIssueAction {
   }) = ZenTextIssueAction;
 }
 
-/// An action that runs as soon as it is pressed.
+/// An action that needs no input: it runs when pressed, after its [confirmation] if it has one.
 final class ZenPlainIssueAction implements ZenIssueAction {
   @override
   final String label;
@@ -99,8 +123,11 @@ final class ZenPlainIssueAction implements ZenIssueAction {
   /// What it does.
   final Future<ZenResult<Object?>> Function() run;
 
+  /// What to ask before [run]; null runs it as soon as the action is pressed.
+  final ZenIssueConfirmation? confirmation;
+
   /// Creates a plain action.
-  const ZenPlainIssueAction({required this.label, required this.run});
+  const ZenPlainIssueAction({required this.label, required this.run, this.confirmation});
 }
 
 /// An action that runs with the candidate the person picked.

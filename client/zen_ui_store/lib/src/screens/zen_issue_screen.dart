@@ -5,6 +5,7 @@ import 'package:zen_ui_widgets/zen_ui_widgets.dart';
 import '../l10n/generated/store_localizations.dart';
 import '../state/zen_issue_source.dart';
 import '../widgets/zen_issue_choice_prompt.dart';
+import '../widgets/zen_issue_confirm_prompt.dart';
 import '../widgets/zen_issue_text_prompt.dart';
 
 /// An application's own issue, in its words, with a button for each of the application's actions.
@@ -34,7 +35,8 @@ class _ZenIssueScreenState extends State<ZenIssueScreen> {
       _failure = null;
     });
     final Future<ZenResult<Object?>>? running = switch (action) {
-      ZenPlainIssueAction() => action.run(),
+      ZenPlainIssueAction(confirmation: null) => action.run(),
+      ZenPlainIssueAction(:final confirmation?) => await _confirm(confirmation, action.run),
       ZenChoiceIssueAction() => await _ask(
         ZenIssueChoicePrompt(title: action.label, choices: action.choices),
         action.run,
@@ -59,6 +61,18 @@ class _ZenIssueScreenState extends State<ZenIssueScreen> {
         _failure = result.errorOrNull?.message;
       });
     }
+  }
+
+  /// Asks [confirmation] and returns the action's run; null unless the person confirmed.
+  Future<Future<ZenResult<Object?>>?> _confirm(
+    ZenIssueConfirmation confirmation,
+    Future<ZenResult<Object?>> Function() run,
+  ) async {
+    final confirmed = await showAdaptivePresentation<bool>(
+      context,
+      builder: (_) => ZenIssueConfirmPrompt(confirmation: confirmation),
+    );
+    return confirmed != true || !mounted ? null : run();
   }
 
   /// Asks [prompt] and returns the action's run with the answer; null when cancelled.

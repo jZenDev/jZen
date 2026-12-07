@@ -262,8 +262,9 @@ class IdentitySessionStore extends AsyncNotifier<Identity?> {
   /// react to that.
   ///
   /// [currentPassword] is required unless this call is finishing a recovery flow — the server
-  /// derives that from the session itself, not from anything sent here — and its omission on an
-  /// ordinary change comes back as `current_password_required` like any other rejection.
+  /// knows that from its own record of the link it verified, not from anything sent here — and its
+  /// omission on an ordinary change comes back as `current_password_required` like any other
+  /// rejection.
   Future<ZenResult<void>> setPassword(String password, {String? currentPassword}) async {
     final result = await _repository.setPassword(
       password: password,

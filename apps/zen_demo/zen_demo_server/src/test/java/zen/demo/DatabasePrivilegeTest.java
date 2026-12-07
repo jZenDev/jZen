@@ -364,7 +364,7 @@ class DatabasePrivilegeTest {
     // "runs twice" is a normal state and not an edge case. Running it again here is the cheapest
     // way to keep that true as the file grows.
     //
-    // All four repeatables, not just the application role: each one re-runs on the boot after any
+    // Every repeatable, not just the application role: each one re-runs on the boot after any
     // edit to it, and the Data API lockdown is the one where "runs twice" is least obvious — the
     // second run revokes privileges that are already gone, and ALTER DEFAULT PRIVILEGES ... REVOKE
     // is applied against an entry that no longer exists. The stand-in roles are present here, so
@@ -375,6 +375,7 @@ class DatabasePrivilegeTest {
           new String[] {
             "R__identity_application_role.sql",
             "R__identity_data_api_lockdown.sql",
+            "R__identity_recovery_grants_row_level_security.sql",
             "R__jobs_row_level_security.sql",
             "R__ratelimit_row_level_security.sql"
           }) {
@@ -617,12 +618,13 @@ class DatabasePrivilegeTest {
     }
   }
 
-  /** The shipped state: both library tables carry RLS and a policy, applied by boot, not by a test. */
+  /** The shipped state: every library table carries RLS and a policy, applied by boot, not by a test. */
   @Test
   void theLibraryTablesShipWithRowLevelSecurityEnabled() throws SQLException {
     try (Connection owner = dataSource.getConnection();
         Statement st = owner.createStatement()) {
-      for (String table : new String[] {"zen_jobs", "zen_rate_limit_counters"}) {
+      for (String table :
+          new String[] {"zen_jobs", "zen_rate_limit_counters", "zen_recovery_grants"}) {
         try (ResultSet rs =
             st.executeQuery(
                 "SELECT relrowsecurity FROM pg_class WHERE relname = '"

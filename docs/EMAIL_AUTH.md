@@ -35,6 +35,11 @@ The Continue page is a GET and does not verify or spend the token hash. The appl
 the hash only after the person continues, then posts it once to `/api/v1/auth/confirm`. A timeout
 may leave the verification outcome unknown; the one-time hash is never retried.
 
+A recovery link verified this way lets its session set a new password once, within 15 minutes,
+without the current one. **Password recovery therefore needs the `recovery.html` template**: a
+session from a `{{ .ConfirmationURL }}` link reaches the app signed in, but is asked for the
+current password, because the server cannot tell what kind of link opened it.
+
 The old `/auth/callback` fragment exchange remains available for emails already sent with
 `{{ .ConfirmationURL }}`. Such a link keeps its original expiry; once those links can no longer be
 used, operators may replace the old template without affecting the new flow.

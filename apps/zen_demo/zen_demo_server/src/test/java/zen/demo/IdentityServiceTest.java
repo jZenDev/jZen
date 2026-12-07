@@ -1,5 +1,6 @@
 package zen.demo;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,19 +16,24 @@ import static org.mockito.Mockito.when;
 
 import zen.identity.AuthException;
 import zen.identity.IdentityService;
+import zen.identity.auth.RecoveryGrant;
 import zen.identity.auth.RedirectTargets;
 import zen.identity.auth.SupabaseAuthClient;
 import zen.identity.auth.SupabaseSessionResponse;
 import zen.identity.auth.SupabaseTokenRequest;
 import zen.identity.auth.SupabaseUnavailableException;
+import zen.identity.auth.SupabaseVerifyRequest;
 import zen.identity.auth.UserUpdateRequest;
 import zen.identity.user.User;
 import zen.identity.user.UserStore;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.time.OffsetDateTime;
+import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -56,9 +62,14 @@ class IdentityServiceTest {
   /** Stands in for a session's subject; it only ever reaches a log line. */
   private static final UUID USER_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
 
+  /** One address is one account: every answer about it carries the same id, as the provider's do. */
   private static SupabaseSessionResponse.UserPayload userPayload(String email) {
     return new SupabaseSessionResponse.UserPayload(
-        UUID.randomUUID().toString(), email, "authenticated", "2024-01-01T00:00:00Z", Map.of());
+        UUID.nameUUIDFromBytes(email.getBytes(UTF_8)).toString(),
+        email,
+        "authenticated",
+        "2024-01-01T00:00:00Z",
+        Map.of());
   }
 
   private static SupabaseSessionResponse freshSession(String access, String refresh, String email) {
@@ -71,7 +82,7 @@ class IdentityServiceTest {
     AuthException thrown =
         assertThrows(
             AuthException.class,
-            () -> identityService.setPassword("session-jwt", "old-secret", "  ", false));
+            () -> identityService.setPassword("session-jwt", "old-secret", "  "));
 
     assertEquals("weak_password", thrown.code());
     verify(authClient, never()).updateUser(any(), any());
@@ -98,7 +109,7 @@ class IdentityServiceTest {
         .thenReturn(freshSession("fresh-access", "fresh-refresh", email));
 
     IdentityService.Session result =
-        identityService.setPassword("session-jwt", "old-secret", "new-secret", false);
+        identityService.setPassword("session-jwt", "old-secret", "new-secret");
 
     verify(authClient).updateUser("Bearer session-jwt", new UserUpdateRequest("new-secret"));
     // Every other session this password could still open must not survive the change - a global
@@ -117,7 +128,7 @@ class IdentityServiceTest {
     AuthException thrown =
         assertThrows(
             AuthException.class,
-            () -> identityService.setPassword("session-jwt", "  ", "new-secret", false));
+            () -> identityService.setPassword("session-jwt", "  ", "new-secret"));
 
     assertEquals("current_password_required", thrown.code());
     assertEquals(400, thrown.status());
@@ -140,34 +151,137 @@ class IdentityServiceTest {
     AuthException thrown =
         assertThrows(
             AuthException.class,
-            () -> identityService.setPassword("session-jwt", "wrong-secret", "new-secret", false));
+            () -> identityService.setPassword("session-jwt", "wrong-secret", "new-secret"));
 
     assertEquals("invalid_credentials", thrown.code());
     verify(authClient, never()).updateUser(any(), any());
     verify(authClient, never()).logout(any(), any());
   }
 
+  /** An access token of the shape the provider issues, as far as jZen reads it. */
+  private static String accessToken(UUID sessionId, String nonce) {
+    String payload =
+        "{\"session_id\":\"" + sessionId + "\",\"jti\":\"" + nonce
+            + "\",\"amr\":[{\"method\":\"otp\"}]}";
+    return "e30."
+        + Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(UTF_8))
+        + ".sig";
+  }
+
+  /** Verifies an emailed link of {@code type}, and returns the access token of its session. */
+  private String confirmLink(String type, UUID sessionId, String email) {
+    String token = accessToken(sessionId, "first");
+    when(authClient.verify(new SupabaseVerifyRequest("hash-" + sessionId, type)))
+        .thenReturn(freshSession(token, "refresh", email));
+    identityService.confirmEmailLink("hash-" + sessionId, type);
+    when(authClient.getUser("Bearer " + token)).thenReturn(userPayload(email));
+    when(authClient.token(eq("password"), argThat(r -> r != null && "new-secret".equals(r.password()))))
+        .thenReturn(freshSession("fresh-access", "fresh-refresh", email));
+    return token;
+  }
+
+  private void assertCurrentPasswordRequired(String token) {
+    AuthException thrown =
+        assertThrows(
+            AuthException.class, () -> identityService.setPassword(token, null, "new-secret"));
+    assertEquals("current_password_required", thrown.code());
+    verify(authClient, never()).updateUser(eq("Bearer " + token), any());
+  }
+
   /**
    * The last step of password recovery cannot supply the current password - not knowing it is the
-   * entire reason recovery exists - so {@code recoverySession=true} skips the check {@code
-   * AuthResource} would otherwise have derived from the token's own {@code amr} claim.
+   * entire reason recovery exists. The token says {@code otp}, as GoTrue's does: what lifts the
+   * check is the record the server made when it verified the recovery link.
    */
   @Test
   void setPassword_recoverySession_needsNoCurrentPasswordButStillRevokesAndReissues() {
-    String email = "recovery-change@example.com";
-    when(authClient.getUser("Bearer recovery-jwt")).thenReturn(userPayload(email));
-    when(authClient.token(eq("password"), argThat(r -> "new-secret".equals(r.password()))))
-        .thenReturn(freshSession("fresh-access", "fresh-refresh", email));
+    String token = confirmLink("recovery", UUID.randomUUID(), "recovery-change@example.com");
 
-    IdentityService.Session result =
-        identityService.setPassword("recovery-jwt", null, "new-secret", true);
+    IdentityService.Session result = identityService.setPassword(token, null, "new-secret");
 
-    verify(authClient).updateUser("Bearer recovery-jwt", new UserUpdateRequest("new-secret"));
-    verify(authClient).logout("Bearer recovery-jwt", "global");
+    verify(authClient).updateUser("Bearer " + token, new UserUpdateRequest("new-secret"));
+    verify(authClient).logout("Bearer " + token, "global");
     // Exactly one password-grant call happened - the re-login that mints the fresh session.
     // Recovery has nothing to verify a current password against, so there must be no second call.
     verify(authClient, times(1)).token(eq("password"), any());
     assertEquals("fresh-access", result.accessToken());
+  }
+
+  /** The provider marks this session exactly as it marks a recovery one, so this is the line. */
+  @Test
+  void setPassword_signupConfirmationSession_stillNeedsTheCurrentPassword() {
+    String token = confirmLink("signup", UUID.randomUUID(), "signup-confirmed@example.com");
+
+    assertCurrentPasswordRequired(token);
+  }
+
+  @Test
+  void setPassword_recoveryLink_isGoodForOneChange() {
+    String token = confirmLink("recovery", UUID.randomUUID(), "recovery-once@example.com");
+    identityService.setPassword(token, null, "new-secret");
+
+    AuthException thrown =
+        assertThrows(
+            AuthException.class, () -> identityService.setPassword(token, null, "another-secret"));
+    assertEquals("current_password_required", thrown.code());
+  }
+
+  /** The access token lives an hour and is renewed; the grant belongs to the session behind it. */
+  @Test
+  void setPassword_renewedTokenOfTheRecoverySession_keepsTheGrant() {
+    UUID sessionId = UUID.randomUUID();
+    confirmLink("recovery", sessionId, "recovery-renewed@example.com");
+    String renewed = accessToken(sessionId, "renewed");
+    when(authClient.getUser("Bearer " + renewed))
+        .thenReturn(userPayload("recovery-renewed@example.com"));
+
+    identityService.setPassword(renewed, null, "new-secret");
+
+    verify(authClient).updateUser("Bearer " + renewed, new UserUpdateRequest("new-secret"));
+  }
+
+  @Test
+  void setPassword_anotherSessionOfTheSameAccount_hasNoGrant() {
+    confirmLink("recovery", UUID.randomUUID(), "recovery-other@example.com");
+    String other = accessToken(UUID.randomUUID(), "first");
+    when(authClient.getUser("Bearer " + other))
+        .thenReturn(userPayload("recovery-other@example.com"));
+
+    assertCurrentPasswordRequired(other);
+  }
+
+  @Test
+  void setPassword_expiredRecoveryGrant_isRefused() {
+    UUID sessionId = UUID.randomUUID();
+    String token = confirmLink("recovery", sessionId, "recovery-late@example.com");
+    QuarkusTransaction.requiringNew()
+        .run(
+            () ->
+                RecoveryGrant.<RecoveryGrant>findById(sessionId).expiresAt =
+                    OffsetDateTime.now().minusSeconds(1));
+
+    assertCurrentPasswordRequired(token);
+  }
+
+  /** A password the provider refuses must leave the person able to choose another. */
+  @Test
+  void setPassword_refusedNewPassword_keepsTheRecoveryGrant() {
+    String token = confirmLink("recovery", UUID.randomUUID(), "recovery-weak@example.com");
+    doThrow(
+            new WebApplicationException(
+                Response.status(422)
+                    .entity("{\"error_code\":\"weak_password\"}")
+                    .type("application/json")
+                    .build()))
+        .when(authClient)
+        .updateUser("Bearer " + token, new UserUpdateRequest("weak"));
+
+    AuthException thrown =
+        assertThrows(AuthException.class, () -> identityService.setPassword(token, null, "weak"));
+    assertEquals("weak_password", thrown.code());
+
+    identityService.setPassword(token, null, "new-secret");
+    verify(authClient).updateUser("Bearer " + token, new UserUpdateRequest("new-secret"));
   }
 
   @Test

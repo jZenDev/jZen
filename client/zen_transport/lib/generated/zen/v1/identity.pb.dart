@@ -626,10 +626,11 @@ class SetPasswordRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearPassword() => $_clearField(1);
 
-  /// The caller's current password. Required unless the session was established by verifying a
-  /// Supabase password-recovery link - the server decides that from the session's own
-  /// authentication method (never from a client-supplied flag), because a recovery session exists
-  /// precisely for the case where the user cannot supply this. See DECISIONS.md ADR-050.
+  /// The caller's current password. Required unless the session was opened by verifying a
+  /// password-recovery link and has not set a password yet - the server decides that from its own
+  /// record of the verification (never from a client-supplied flag), because a recovery session
+  /// exists precisely for the case where the user cannot supply this. The record expires shortly
+  /// after the link is verified. See DECISIONS.md ADR-050 and ADR-098.
   @$pb.TagNumber(2)
   $core.String get currentPassword => $_getSZ(1);
   @$pb.TagNumber(2)

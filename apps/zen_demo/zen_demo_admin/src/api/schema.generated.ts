@@ -1124,7 +1124,7 @@ export interface components {
         /** @description Body for POST /api/v1/auth/password; sets a new password for the current session. */
         SetPasswordRequest: {
             password?: string;
-            /** @description Required unless the session came from verifying a Supabase recovery link, which the server decides from the session's own authentication method, never from this request. */
+            /** @description Required unless the session came from verifying a Supabase recovery link, which the server decides from its own record of that verification, never from this request. */
             currentPassword?: string;
         };
         /** @description Body for PUT /api/v1/auth/language; changes the signed-in caller's own stored language. */

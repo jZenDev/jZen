@@ -121,7 +121,7 @@ components:
           type: string
           description: >-
             Required unless the session came from verifying a Supabase recovery link, which the
-            server decides from the session's own authentication method, never from this request.
+            server decides from its own record of that verification, never from this request.
     SetLanguageRequest:
       type: object
       description: >-

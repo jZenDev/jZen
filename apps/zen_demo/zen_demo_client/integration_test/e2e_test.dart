@@ -12,8 +12,8 @@ library;
 // What it asserts end to end: register + login via Supabase, the session cookie surviving across
 // requests (getCurrentIdentity and the auth-gated /demo/profile on a different client sharing the
 // jar), a typed round trip in BOTH transport modes, a localized surface (en vs uk), the WebSocket
-// echo, an error path returning a ZenError, the authenticated job trigger, and logout clearing
-// the session.
+// echo, an error path returning a ZenError, the authenticated job trigger, password recovery from
+// the mailed link, and logout clearing the session.
 import 'dart:convert';
 import 'dart:io';
 
@@ -292,6 +292,87 @@ void main() {
       final profile = await demo.profile();
       expect(profile.isSuccess, isTrue, reason: 'a GET carries no token and must not be refused');
     });
+  });
+
+  // Password recovery against the real provider. The claim under test depends on what GoTrue puts
+  // in the session it issues for an emailed hash, so no mock can stand in for it: the backend suite
+  // would only be asserting its own assumption about the provider back at itself.
+  group('password recovery', () {
+    // The inbox the local stack delivers auth mail to: supabase/config.toml's port, unless the
+    // stack under test was started on another one.
+    final inbox = Platform.environment['ZEN_E2E_INBOX_URL'] ?? 'http://127.0.0.1:54324';
+    const newPassword = 'recovered-456';
+
+    Future<String> recoveryTokenHash(String address) async {
+      for (var attempt = 0; attempt < 50; attempt++) {
+        final found = await http.get(
+          Uri.parse('$inbox/api/v1/search').replace(queryParameters: {'query': 'to:$address'}),
+        );
+        final messages = (jsonDecode(found.body) as Map<String, dynamic>)['messages'] as List;
+        if (messages.isNotEmpty) {
+          final id = (messages.first as Map<String, dynamic>)['ID'] as String;
+          final message = await http.get(Uri.parse('$inbox/api/v1/message/$id'));
+          final text = (jsonDecode(message.body) as Map<String, dynamic>)['HTML'] as String;
+          // The stock template links to /verify?token=<hash>; jZen's names it token_hash.
+          final match = RegExp(r'token(?:_hash)?=([A-Za-z0-9_-]+)').firstMatch(text);
+          if (match != null) return match.group(1)!;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      fail('no recovery mail for $address arrived at $inbox');
+    }
+
+    SupabaseIdentityRepository repository(ZenTransportFormat format) {
+      final jar = createSessionClient();
+      addTearDown(jar.close);
+      return SupabaseIdentityRepository(
+        client: ZenClient(baseUrl: baseUrl, format: format, httpClient: jar),
+      );
+    }
+
+    for (final format in ZenTransportFormat.values) {
+      test('a recovery link sets a new password without the old one (${format.name})', () async {
+        final address = 'zen-recovery-${DateTime.now().microsecondsSinceEpoch}@example.com';
+        expect(
+          (await repository(format).registerWithEmail(email: address, password: password)).isSuccess,
+          isTrue,
+        );
+
+        final person = repository(format);
+        expect((await person.restorePassword(email: address)).isSuccess, isTrue);
+        final confirmed = await person.confirmEmailLink(
+          tokenHash: await recoveryTokenHash(address),
+          type: 'recovery',
+        );
+        expect(confirmed.isSuccess, isTrue, reason: confirmed.errorOrNull?.message);
+        // The permission follows the provider's session, so renewing the access token keeps it.
+        expect((await person.refreshSession()).isSuccess, isTrue);
+
+        final changed = await person.setPassword(password: newPassword);
+        expect(changed.isSuccess, isTrue, reason: changed.errorOrNull?.message);
+
+        // The session the change re-issued is an ordinary one: the link was good for one change.
+        final again = await person.setPassword(password: 'third-789');
+        expect(again.errorOrNull?.internalData?['code'], 'current_password_required');
+
+        expect(
+          (await repository(format).loginWithEmail(email: address, password: newPassword)).isSuccess,
+          isTrue,
+        );
+        expect(
+          (await repository(format).loginWithEmail(email: address, password: password)).isSuccess,
+          isFalse,
+        );
+      });
+
+      test('a password login still has to name the current password (${format.name})', () async {
+        final person = repository(format);
+        expect((await person.loginWithEmail(email: email, password: password)).isSuccess, isTrue);
+
+        final refused = await person.setPassword(password: newPassword);
+        expect(refused.errorOrNull?.internalData?['code'], 'current_password_required');
+      });
+    }
   });
 
   test('logout clears the session', () async {

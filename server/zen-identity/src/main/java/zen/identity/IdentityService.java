@@ -1,6 +1,7 @@
 package zen.identity;
 
 import zen.identity.auth.PasswordRecoverRequest;
+import zen.identity.auth.RecoveryGrants;
 import zen.identity.auth.RedirectTargets;
 import zen.identity.auth.SupabaseAuthClient;
 import zen.identity.auth.SupabaseSessionResponse;
@@ -20,7 +21,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
+import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
@@ -60,6 +63,7 @@ public class IdentityService {
   private final UserStore userStore;
   private final Event<UserRegistered> registrations;
   private final RedirectTargets redirectTargets;
+  private final RecoveryGrants recoveryGrants;
 
   /**
    * The caller's identity, for {@link #currentUser(UUID)} to read the row authentication already
@@ -74,11 +78,13 @@ public class IdentityService {
       UserStore userStore,
       Event<UserRegistered> registrations,
       RedirectTargets redirectTargets,
+      RecoveryGrants recoveryGrants,
       SecurityIdentity securityIdentity) {
     this.authClient = authClient;
     this.userStore = userStore;
     this.registrations = registrations;
     this.redirectTargets = redirectTargets;
+    this.recoveryGrants = recoveryGrants;
     this.securityIdentity = securityIdentity;
   }
 
@@ -236,7 +242,13 @@ public class IdentityService {
         || response.user().id() == null) {
       throw serviceUnavailable();
     }
-    return toSession(response);
+    Session session = toSession(response);
+    // The caller names the type, but the provider has just accepted the hash as that type: a signup
+    // hash presented as a recovery one is rejected above. This is the only moment it is known.
+    if ("recovery".equals(type)) {
+      recoveryGrants.issue(session.accessToken());
+    }
+    return session;
   }
 
   private static AuthException invalidOrExpiredEmailLink() {
@@ -262,9 +274,9 @@ public class IdentityService {
    *       token (an unattended device, an XSS that read it before {@code HttpOnly} existed on some
    *       other client) rotate the password and lock the real owner out permanently.
    *   <li><b>The last step of password recovery</b> cannot supply {@code currentPassword} — not
-   *       knowing it is the entire reason recovery exists — so {@code recoverySession} (derived by
-   *       the caller from the session's own Supabase {@code amr} claim, never from a client-
-   *       supplied flag) skips the check for exactly this flow and no other.
+   *       knowing it is the entire reason recovery exists — so a session holding a {@link
+   *       RecoveryGrants} record, written when its recovery link was verified, skips the check. The
+   *       record is good for one change (DECISIONS ADR-098).
    * </ul>
    *
    * <p>Both paths finish the same way: the change is followed by a {@code global} revocation of
@@ -283,8 +295,7 @@ public class IdentityService {
    * @return a fresh {@link Session} for the caller's own device, with new tokens the resource
    *     turns into new cookies
    */
-  public Session setPassword(
-      String accessToken, String currentPassword, String newPassword, boolean recoverySession) {
+  public Session setPassword(String accessToken, String currentPassword, String newPassword) {
     if (newPassword == null || newPassword.isBlank()) {
       throw new AuthException(400, "weak_password", "Please choose a stronger password.");
     }
@@ -292,7 +303,9 @@ public class IdentityService {
     if (supabaseUser == null || supabaseUser.email() == null) {
       throw AuthException.unauthorized("No active session.");
     }
-    if (!recoverySession) {
+    // Claimed only after getUser has accepted the token, which is what makes its claims trustworthy.
+    Optional<OffsetDateTime> recovery = recoveryGrants.claim(accessToken);
+    if (recovery.isEmpty()) {
       if (currentPassword == null || currentPassword.isBlank()) {
         throw new AuthException(
             400, "current_password_required", "Please confirm your current password.");
@@ -305,11 +318,17 @@ public class IdentityService {
                   "password",
                   new SupabaseTokenRequest(supabaseUser.email(), currentPassword, null, null, null)));
     }
-    call(
-        () -> {
-          authClient.updateUser(bearer(accessToken), new UserUpdateRequest(newPassword));
-          return null;
-        });
+    try {
+      call(
+          () -> {
+            authClient.updateUser(bearer(accessToken), new UserUpdateRequest(newPassword));
+            return null;
+          });
+    } catch (RuntimeException e) {
+      // A refused new password must leave the person able to choose another.
+      recovery.ifPresent(expiresAt -> recoveryGrants.restore(accessToken, expiresAt));
+      throw e;
+    }
     revoke(accessToken, supabaseUser.id(), LOGOUT_SCOPE_GLOBAL);
     SupabaseSessionResponse fresh =
         call(

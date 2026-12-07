@@ -159,10 +159,11 @@ abstract class IdentityRepository {
   ///
   /// [currentPassword] proves the caller knows the password being replaced. The server requires
   /// it unless the session came from verifying a recovery link (a recovery session cannot supply
-  /// it, which is exactly why recovery exists) — that distinction is the server's alone, derived
-  /// from the session's own authentication method, never from a flag this client could send. Omit
-  /// it on the recovery path; every other caller must pass the caller's current password or the
-  /// server refuses the change with `current_password_required`.
+  /// it, which is exactly why recovery exists) — that distinction is the server's alone, from its
+  /// own record of which sessions a link opened, never from a flag this client could send. Omit
+  /// it on the recovery path, which is good for one change within a few minutes of the link; every
+  /// other caller must pass the caller's current password or the server refuses the change with
+  /// `current_password_required`.
   Future<ZenResult<void>> setPassword({required String password, String? currentPassword});
 
   /// Changes the signed-in caller's own language on the server.

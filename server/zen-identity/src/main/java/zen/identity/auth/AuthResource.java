@@ -32,10 +32,7 @@ import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -65,23 +62,11 @@ public class AuthResource {
 
   private static final String PROTOBUF = "application/x-protobuf";
 
-  /**
-   * GoTrue's Authentication Method Reference claim: a JSON array of {@code {"method": ..., ...}}
-   * entries recording how the current access token's session was established. {@code recovery} is
-   * the value it carries when the session came from verifying a password-recovery link — see
-   * {@link #isRecoverySession()}.
-   */
-  private static final String AMR_CLAIM = "amr";
-
-  private static final String AMR_METHOD_KEY = "method";
-  private static final String AMR_RECOVERY_METHOD = "recovery";
-
   @Inject IdentityService identityService;
   @Inject SessionService sessionService;
   @Inject IdentityMapper identityMapper;
   @Inject UserStore userStore;
   @Inject SecurityIdentity securityIdentity;
-  @Inject JsonWebToken jwt;
 
   @POST
   @Path("/login")
@@ -246,12 +231,12 @@ public class AuthResource {
      *
      * This is the endpoint password recovery finishes on, and it is also what an ordinary
      * signed-in user calls to change their password (DECISIONS ADR-050). The two are told apart
-     * by isRecoverySession(), never by anything the client claims - a client-supplied "I'm a
-     * recovery session" flag would let anyone skip proving the current password just by sending it.
+     * by the server's own record of which sessions a recovery link opened (ADR-098), never by
+     * anything the client claims - a client-supplied "I'm a recovery session" flag would let
+     * anyone skip proving the current password just by sending it.
      */
     IdentityService.Session session =
-        identityService.setPassword(
-            accessToken, request.getCurrentPassword(), request.getPassword(), isRecoverySession());
+        identityService.setPassword(accessToken, request.getCurrentPassword(), request.getPassword());
     /*
      * Same cookie set login/register/refresh issue, without the Identity body: the caller already
      * knows their own identity, and the client's setPassword contract is void-returning. The
@@ -289,31 +274,6 @@ public class AuthResource {
       throw AuthException.unauthorized("No active session.");
     }
     return Response.noContent().build();
-  }
-
-  /**
-   * Whether the current session was established by verifying a Supabase password-recovery link,
-   * from the token's own {@code amr} claim — never from anything the request supplies. Supabase
-   * (jose4j under SmallRye JWT) delivers a JSON array claim as a {@link List} of {@link Map}
-   * entries, which {@link #amrMethods} reads defensively: an unexpected shape yields no methods
-   * rather than a cast exception, so a token from a Supabase version that changed this claim fails
-   * closed into "not a recovery session" (current_password required) rather than crashing.
-   */
-  private boolean isRecoverySession() {
-    return amrMethods(jwt.getClaim(AMR_CLAIM)).anyMatch(AMR_RECOVERY_METHOD::equals);
-  }
-
-  /** The {@code method} value of each {@code amr} entry, or an empty stream for any other shape. */
-  static Stream<String> amrMethods(Object amrClaim) {
-    if (!(amrClaim instanceof List<?> entries)) {
-      return Stream.empty();
-    }
-    return entries.stream()
-        .filter(Map.class::isInstance)
-        .map(Map.class::cast)
-        .map(entry -> entry.get(AMR_METHOD_KEY))
-        .filter(String.class::isInstance)
-        .map(String.class::cast);
   }
 
   @POST

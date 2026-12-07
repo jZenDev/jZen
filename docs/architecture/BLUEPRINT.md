@@ -209,8 +209,11 @@ signing out one device is not the point here, containing a possibly-compromised 
 The caller's own device is not signed out by its own action: `IdentityService.setPassword`
 re-authenticates with the new password and returns fresh cookies. An ordinary signed-in caller
 must supply `current_password`, verified with Supabase's own password grant; a session that came
-from verifying a recovery link cannot supply it and is not asked to — `AuthResource` derives that
-distinction from the session's own `amr` claim, never from anything the client sends.
+from verifying a recovery link cannot supply it and is not asked to. The provider does not mark
+such a session (GoTrue says `otp` for a signup confirmation too), so `POST /auth/confirm` records
+it in `zen_recovery_grants`, keyed by the token's `session_id`, for 15 minutes and one password
+change (ADR-098); nothing the client sends can create the record. The legacy fragment exchange
+records nothing.
 
 **Why each token gets its own cookie.** jZen serves Cloud Run directly, so nothing strips or
 renames cookies in transit, and the standard SmallRye-JWT path works as designed: normally-named

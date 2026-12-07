@@ -15,6 +15,32 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-098 — The server records which sessions a recovery link opened, because the provider does not say
+
+**Date:** 2026-12-07. **Status:** accepted. **Corrects:** ADR-050 (how the two callers are told apart).
+
+### Decision
+
+- `POST /api/v1/auth/confirm`, after GoTrue accepts a hash with `type=recovery`, writes a row in `zen_recovery_grants`: the access token's `session_id` and an expiry 15 minutes ahead.
+- `POST /api/v1/auth/password` skips `current_password` only for a session holding such a row. It deletes the row before it asks GoTrue to change the password, and puts it back if GoTrue does not accept the new one, so one link makes one change and no database write stands between the change and ADR-050's global revocation.
+- The `amr` check and its parser are removed. `amr` no longer decides anything.
+- The table has row-level security and a policy for `zen_runtime` only: a row waives a password check, so the Data API must not be able to write one.
+
+### What this supersedes, and why
+
+- **"a recovery session (`amr` carrying `{"method": "recovery"}`) skips the check"** (ADR-050, Decision, item 2) → **replaced.** *Why:* GoTrue's `/verify` does not issue that value. Measured against a local stack, a recovery and a signup-confirmation session both carry `amr` `otp`, so every recovery was refused with `current_password_required`.
+- **Accepting `otp` instead** → **rejected.** *Why:* it would let any session from an emailed hash, a signup confirmation included, change the password without the old one for as long as it is renewed.
+- **A server-signed cookie as the marker** → **rejected.** *Why:* it needs a signing secret every deployment must provision, and it cannot be spent by one use. In-process memory was rejected too: with `--min-instances=0` the process can be replaced between the link and the new password.
+
+### Consequence
+
+- `type` is still the caller's word. GoTrue refuses a signup hash presented as `recovery` (`otp_expired`), but it keeps magic-link and recovery tokens in one place and **accepts a magic-link hash as `recovery`** (both observed locally). jZen sends no magic links, but the provider will send one on request to anyone holding the project's anon key. It goes to the account's own address, which is the same proof recovery itself rests on, so it grants nothing a recovery mail would not. An application that starts offering magic-link sign-in must revisit this.
+- A recovery link in the legacy fragment form (`{{ .ConfirmationURL }}`, ADR-066) records nothing, so it signs in and cannot reset the password. The server cannot learn its type from anything but the client.
+- A person who waits more than 15 minutes on the new-password screen needs a new link.
+- `task test:e2e` now starts the local mailbox and drives recovery from the mailed link in both transports.
+
+---
+
 ## ADR-097 — The `testing.dart` gate guarantees that no library source depends on test support, and nothing more
 
 **Date:** 2026-12-06. **Status:** accepted. **Corrects:** ADR-096 (wording, and the reach of check D).

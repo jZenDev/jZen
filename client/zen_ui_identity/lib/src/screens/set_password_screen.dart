@@ -9,6 +9,7 @@ import '../state/identity_session_store.dart';
 import '../theme/identity_theme_extension.dart';
 import '../widgets/identity_button.dart';
 import '../widgets/identity_text_field.dart';
+import 'recovery_link_expired_view.dart';
 
 /// Screen for choosing a new password for the current session.
 ///
@@ -19,6 +20,10 @@ import '../widgets/identity_text_field.dart';
 /// It has no way back on purpose. An app shows it while `passwordResetRequiredProvider` is true,
 /// so leaving it means setting a password; a user who dismissed it would be signed into an
 /// account whose password they still do not know.
+///
+/// The one exception is a recovery the server no longer honours (`current_password_required`):
+/// no password entered here can succeed then, so the form gives way to [RecoveryLinkExpiredView],
+/// whose way out is signing out.
 class SetPasswordScreen extends ConsumerStatefulWidget {
   /// Called once the new password has been accepted.
   final VoidCallback? onPasswordSet;
@@ -38,6 +43,9 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
   // session store must not flip to loading mid-submit, or this screen is disposed and the result
   // it is waiting to show goes with it.
   bool _isSubmitting = false;
+
+  // Set once the server asks for a current password, which this screen has no way to supply.
+  bool _linkExpired = false;
 
   @override
   void dispose() {
@@ -63,6 +71,10 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
         widget.onPasswordSet?.call();
       },
       (ZenError error) {
+        if (error.internalData?['code'] == 'current_password_required') {
+          setState(() => _linkExpired = true);
+          return;
+        }
         // Password rules are the identity provider's, so a rejection ("too weak") arrives as a
         // coded error and is rendered like any other. The screen states no rule of its own, which
         // is what keeps it from contradicting the server.
@@ -80,6 +92,14 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
     final messages = IdentityLocalizations.of(context);
     final theme =
         Theme.of(context).extension<IdentityThemeExtension>() ?? IdentityThemeExtension.fallback();
+
+    if (_linkExpired) {
+      return RecoveryLinkExpiredView(
+        theme: theme,
+        messages: messages,
+        onLogout: () => ref.read(identitySessionStoreProvider.notifier).logout(),
+      );
+    }
 
     return ZenPageScaffold(
       backgroundColor: theme.surfaceColor,

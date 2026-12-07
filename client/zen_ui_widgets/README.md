@@ -549,7 +549,9 @@ The future returns the value passed to `Navigator.pop`, or null on dismissal. Se
 `barrierDismissible: false` when dismissal must occur through the content's actions. A sheet keeps
 its content clear of the notch and the home indicator, so callers add no safe-area padding of
 their own; a full-page caller with its own background shows a strip of the sheet's surface colour
-under it.
+under it. A sheet also ends its content above the software keyboard, so add no `viewInsets` padding
+for it. Put a form in a scroll view (`SingleChildScrollView`, `ListView`): that is what lets its
+lower fields and buttons be reached while the keyboard is open.
 
 ```dart
 final saved = await showAdaptivePresentation<bool>(context,

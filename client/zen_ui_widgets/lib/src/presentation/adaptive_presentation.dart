@@ -34,6 +34,10 @@ import 'presenters.dart';
 /// surface colour under its page colour where the safe area is; give the content the surface
 /// colour, or accept the strip.
 ///
+/// A sheet also ends the content above the software keyboard, so the content adds no
+/// `viewInsets` padding either. Put a form in a scroll view: that is what lets its lower fields
+/// and buttons be reached while the keyboard is open.
+///
 /// ```dart
 /// final saved = await showAdaptivePresentation<bool>(
 ///   context,

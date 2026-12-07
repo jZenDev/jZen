@@ -136,6 +136,92 @@ void main() {
     expect(tester.getSize(find.byType(BottomSheet)).height, 900);
   });
 
+  // A phone with its software keyboard open. The form fits the sheet, so without room taken from
+  // the keyboard it has nothing to scroll and its last button stays covered.
+  group('with the software keyboard open', () {
+    const Size screen = Size(390, 844);
+    const double keyboard = 336;
+
+    /// Opens a [present]ed form that ends in a button near the bottom of the sheet, and collects
+    /// the bottom view inset the form itself is told about.
+    Future<List<double>> openForm(WidgetTester tester, Presenter present) async {
+      tester.view.physicalSize = screen;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final List<double> seenInsets = <double>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => present(context, (BuildContext context) {
+                seenInsets.add(MediaQuery.viewInsetsOf(context).bottom);
+                return SingleChildScrollView(
+                  child: Column(
+                    children: <Widget>[
+                      const TextField(key: Key('field')),
+                      const SizedBox(height: 520),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop('done'),
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                );
+              }, true),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return seenInsets;
+    }
+
+    final Map<String, Presenter> sheets = <String, Presenter>{
+      'Material sheet': presentMaterialSheet<Object?>,
+      'Cupertino sheet': presentCupertinoSheet<Object?>,
+    };
+    for (final MapEntry<String, Presenter> sheet in sheets.entries) {
+      testWidgets('a ${sheet.key} lets the last button scroll above the keyboard', (tester) async {
+        final List<double> seenInsets = await openForm(tester, sheet.value);
+        final Finder save = find.widgetWithText(TextButton, 'Save');
+        final Rect closed = tester.getRect(save);
+        expect(closed.bottom, greaterThan(screen.height - keyboard));
+
+        await tester.tap(find.byKey(const Key('field')));
+        tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(SingleChildScrollView), Offset(0, -screen.height));
+        await tester.pumpAndSettle();
+
+        expect(tester.getRect(save).bottom, lessThanOrEqualTo(screen.height - keyboard));
+        // The sheet took the keyboard's room, so content that pads for it does not do so twice.
+        expect(seenInsets, everyElement(0));
+
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(save, findsNothing);
+      });
+
+      testWidgets('a ${sheet.key} gives the room back when the keyboard closes', (tester) async {
+        await openForm(tester, sheet.value);
+        final Finder scrollView = find.byType(SingleChildScrollView);
+        final Rect before = tester.getRect(scrollView);
+        expect(before.bottom, screen.height);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(scrollView).bottom, screen.height - keyboard);
+
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(scrollView), before);
+      });
+    }
+  });
+
   // A landscape iPhone: the notch takes 47 px at each side and the home indicator 21 px below.
   group('on a landscape phone with a notch', () {
     const Size screen = Size(844, 390);

@@ -141,7 +141,9 @@ ZenSelect<Currency>(label: messages.currency, items: Currency.values,
 
 ### ZenSegmentedControl
 
-Select one of two to four mutually exclusive options using `ZenSegment` values and labels.
+Select one of two to four mutually exclusive options using `ZenSegment` values and labels. Apple
+builds draw segments at least 44 points tall, Apple's minimum tap target, so the control is taller
+than the system's own segmented control.
 
 ```dart
 ZenSegmentedControl<ViewMode>(

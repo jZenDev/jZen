@@ -25,6 +25,9 @@ class ZenSegment<T extends Object> {
 /// on the chosen segment, the arrow keys move the choice, and the whole control is ringed
 /// because focus and choice are the same thing there. Selection is announced as state, not as a
 /// second label.
+///
+/// Cupertino's segments are at least 44 points tall, Apple's minimum tap target. That is taller
+/// than the system's own segmented control (about 32 points), on purpose.
 class ZenSegmentedControl<T extends Object> extends StatelessWidget {
   /// Creates a control offering [segments], with [selected] chosen.
   const ZenSegmentedControl({
@@ -92,9 +95,17 @@ Widget buildCupertinoSegmentedControl<T extends Object>(
     proportionalWidth: false,
     children: <T, Widget>{
       for (final ZenSegment<T> segment in segments)
-        segment.value: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Text(segment.label, style: TextStyle(color: _label(context))),
+        // The control sizes every segment, and so its tap target, to its tallest child.
+        segment.value: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(segment.label, style: TextStyle(color: _label(context))),
+            ),
+          ),
         ),
     },
   );

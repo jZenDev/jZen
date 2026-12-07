@@ -34,8 +34,10 @@ class _ZenIssueTextPromptState extends State<ZenIssueTextPrompt> {
   @override
   Widget build(BuildContext context) {
     final messages = StoreLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+    // Scrolls, so both buttons can be reached when the keyboard leaves less height than the prompt
+    // needs, as on a landscape phone.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

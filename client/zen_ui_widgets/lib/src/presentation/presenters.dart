@@ -1,6 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sheet_keyboard_inset.dart';
+
 /// The widest a dialog grows. Form and detail content reads badly stretched across a desktop
 /// window, and Material's own dialog default (280 minimum, no maximum) would let it.
 const double zenDialogMaxWidth = 560;
@@ -11,8 +13,9 @@ const EdgeInsets _dialogInset = EdgeInsets.symmetric(horizontal: 40, vertical: 2
 
 /// Material bottom sheet, full height. Android.
 ///
-/// Full height because the content is a form or a detail view, and a form that resizes when
-/// the keyboard opens is worse than one that already fills the screen.
+/// Full height because the content is a form or a detail view, and a sheet that grows and
+/// shrinks with it is worse than one that already fills the screen. The sheet keeps that height
+/// when the keyboard opens; only the content's room ends above it ([SheetKeyboardInset]).
 Future<T?> presentMaterialSheet<T>(
   BuildContext context,
   WidgetBuilder builder,
@@ -25,7 +28,7 @@ Future<T?> presentMaterialSheet<T>(
     isDismissible: barrierDismissible,
     enableDrag: barrierDismissible,
     constraints: const BoxConstraints.expand(),
-    builder: builder,
+    builder: (BuildContext context) => SheetKeyboardInset(child: Builder(builder: builder)),
   );
 }
 
@@ -38,7 +41,8 @@ Future<T?> presentMaterialSheet<T>(
 /// under it. The surface colour still runs to the edges, so a caller that paints its own page
 /// colour over the whole sheet shows a strip of the surface colour under it. The top is left to
 /// the sheet, which positions itself below the status bar. A dialog is not wrapped, because
-/// [_dialogInset] already keeps it away from the window edge.
+/// [_dialogInset] already keeps it away from the window edge. The content also ends above the
+/// software keyboard ([SheetKeyboardInset]).
 Future<T?> presentCupertinoSheet<T>(
   BuildContext context,
   WidgetBuilder builder,
@@ -51,7 +55,9 @@ Future<T?> presentCupertinoSheet<T>(
     // scroll view to the drag-to-dismiss gesture, which a caller can do with its own.
     scrollableBuilder: (BuildContext context, ScrollController _) {
       return _CupertinoSurface(
-        child: SafeArea(top: false, child: Builder(builder: builder)),
+        child: SheetKeyboardInset(
+          child: SafeArea(top: false, child: Builder(builder: builder)),
+        ),
       );
     },
   );

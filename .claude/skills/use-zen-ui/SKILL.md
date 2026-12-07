@@ -16,7 +16,7 @@ Import `package:zen_ui_widgets/zen_ui_widgets.dart` and use:
 
 | You need | Use | Not |
 |---|---|---|
-| Dialog or sheet for a form/detail | `showAdaptivePresentation<T>(context, builder: ...)` - the iOS sheet already keeps content clear of the notch and home indicator, so add no `SafeArea` or inset padding in the builder | `showDialog`, `showModalBottomSheet` |
+| Dialog or sheet for a form/detail | `showAdaptivePresentation<T>(context, builder: ...)` - the iOS sheet already keeps content clear of the notch and home indicator, and both sheets end it above the keyboard, so add no `SafeArea` or inset padding in the builder; put a form in a scroll view | `showDialog`, `showModalBottomSheet` |
 | Action button | `ZenButton(label:, onPressed:, variant:)` - `primary`, `secondary`, `text`; `isLoading`, `icon` | `ElevatedButton`, `FilledButton`, `OutlinedButton`, `TextButton` |
 | Icon-only button | `ZenIconButton(icon:, label:, onPressed:, badge:)` - `label` is the accessible name and the Material tooltip; `badge` is a count read with it | `IconButton` |
 | A page with a top bar | `ZenPageScaffold(title:, onBack:, actions: [ZenIconButton...], body:)` - the title is the heading; back is implied on a pushed route | `Scaffold` + `AppBar` |

@@ -42,7 +42,8 @@ class PasswordResetRequired extends Notifier<bool> {
   /// Raises the gate for a recovery link received while the app was already running.
   void require() => state = true;
 
-  /// Lowers it: the new password has been accepted.
+  /// Lowers it: the new password has been accepted, or the session the recovery opened has been
+  /// signed out.
   void complete() => state = false;
 }
 
@@ -275,11 +276,15 @@ class IdentitySessionStore extends AsyncNotifier<Identity?> {
   }
 
   /// Logs out.
+  ///
+  /// It also lowers the recovery gate, which belongs to the session being ended: left up, the next
+  /// sign-in in this run would land on the new-password screen with no recovery behind it.
   Future<ZenResult<void>> logout() async {
     state = const AsyncValue.loading();
     final result = await _repository.logout();
 
     state = const AsyncValue.data(null);
+    ref.read(passwordResetRequiredProvider.notifier).complete();
     return result;
   }
 }

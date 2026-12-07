@@ -47,5 +47,8 @@
   "setPasswordInfo": "Enter a new password for your account. You'll stay signed in.",
   "newPasswordLabel": "New password",
   "setPasswordButton": "Save password",
-  "passwordChangedSuccess": "Your password has been changed."
+  "passwordChangedSuccess": "Your password has been changed.",
+
+  "recoveryExpiredTitle": "This recovery link is no longer valid",
+  "recoveryExpiredBody": "To set a new password, log out and request a new link."
 }

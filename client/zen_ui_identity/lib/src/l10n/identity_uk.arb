@@ -47,5 +47,8 @@
   "setPasswordInfo": "Введіть новий пароль для свого акаунта. Ви залишитесь у системі.",
   "newPasswordLabel": "Новий пароль",
   "setPasswordButton": "Зберегти пароль",
-  "passwordChangedSuccess": "Ваш пароль змінено."
+  "passwordChangedSuccess": "Ваш пароль змінено.",
+
+  "recoveryExpiredTitle": "Це посилання для відновлення вже не дійсне",
+  "recoveryExpiredBody": "Щоб задати новий пароль, вийдіть і запросіть нове посилання."
 }

@@ -5,6 +5,7 @@ import 'package:zen_ui_lock/zen_ui_lock.dart';
 
 import 'package:zen_demo_local_client/generated/zen_demo_local/v1/chore.pb.dart';
 import 'package:zen_demo_local_client/src/demo_local_app.dart';
+import 'package:zen_demo_local_client/src/screens/chore_edit_screen.dart';
 
 import 'two_devices.dart';
 
@@ -75,16 +76,33 @@ final class AppHarness {
         },
       ),
     );
-    // What the work needs is set by how many times it hops between the fake clock and the real
+    await _pumpUntil(() => finished, 'The work did not finish');
+    if (failure != null) Error.throwWithStackTrace(failure!, trace!);
+  }
+
+  /// Gives real time and pumps until [done], and fails saying [otherwise] if it never is.
+  Future<void> _pumpUntil(bool Function() done, String otherwise) async {
+    // What disk work needs is set by how many times it hops between the fake clock and the real
     // one, not by elapsed time, so a count of rounds says nothing about a hang. A deadline does:
     // the longest sync here takes a few seconds, and a minute without finishing is stuck.
     final deadline = Stopwatch()..start();
-    while (!finished && deadline.elapsed < const Duration(seconds: 60)) {
+    while (!done() && deadline.elapsed < const Duration(seconds: 60)) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    if (!finished) fail('The work did not finish in 60 seconds of real time.');
-    if (failure != null) Error.throwWithStackTrace(failure!, trace!);
+    if (!done()) fail('$otherwise in 60 seconds of real time.');
+  }
+
+  /// Taps [button] on the chore form and waits until the form has closed.
+  ///
+  /// The form writes to disk and only then pops, so what [settle]'s fixed rounds leave for the pop
+  /// depends on how fast the disk is: on a slow one the form is still there when the test looks.
+  Future<void> tapAndCloseForm(String button) async {
+    await tapText(button);
+    await _pumpUntil(
+      () => find.byType(ChoreEditScreen).evaluate().isEmpty,
+      'The chore form did not close',
+    );
   }
 
   Future<void> tapText(String text) => tapFinder(find.text(text));

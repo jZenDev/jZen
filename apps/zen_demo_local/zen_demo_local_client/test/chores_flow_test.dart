@@ -29,7 +29,7 @@ void main() {
 
     await app.tapText('Add a chore');
     await tester.enterText(find.byType(EditableText).first, 'Take out the bins');
-    await app.tapText('Save');
+    await app.tapAndCloseForm('Save');
 
     expect(find.text('Take out the bins'), findsOneWidget);
     expect(app.devices.phone.chores.list().single.title, 'Take out the bins');
@@ -57,7 +57,7 @@ void main() {
     final app = await AppHarness.pump(tester, seed: twoChores);
 
     await app.tapText('Dishes');
-    await app.tapText('Delete');
+    await app.tapAndCloseForm('Delete');
 
     expect(find.text('Dishes'), findsNothing);
     expect(app.devices.phone.chores.list().map((c) => c.title), ['Laundry']);
@@ -157,7 +157,7 @@ void main() {
     });
     // ...and the person edits only the note.
     await tester.enterText(find.byType(EditableText).at(1), 'Fern too');
-    await app.tapText('Save');
+    await app.tapAndCloseForm('Save');
     await app.syncDevices();
 
     for (final device in [app.devices.phone, app.devices.laptop]) {

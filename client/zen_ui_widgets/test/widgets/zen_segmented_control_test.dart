@@ -119,6 +119,16 @@ void main() {
         }
       }, semanticsEnabled: false);
 
+      testWidgets('every segment is a large enough tap target for iOS', (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await pumpApp(
+          tester,
+          control(entry.value, wrapped: entry.key == 'cupertino', onChanged: (_) {}),
+        );
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        handle.dispose();
+      });
+
       for (final MapEntry<String, ThemeData> theme in auditThemes.entries) {
         testWidgets('meets AA text contrast (${theme.key})', (tester) async {
           final SemanticsHandle handle = tester.ensureSemantics();

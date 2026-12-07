@@ -4,6 +4,8 @@ All notable changes to this package will be documented in this file.
 
 ## Unreleased
 
+- On Apple platforms a `ZenSegmentedControl` segment is at least 44 points tall, Apple's minimum tap
+  target; it was 35, so a screen holding one is a few points taller (#352).
 - On Apple platforms an unchecked `ZenCheckboxRow` box and an unchosen `ZenRadioGroup` radio are
   outlined in the theme's `outline` colour, at least 3:1 against the page; it was cupertino_ui's pale
   grey, about 1.5:1.

@@ -15,6 +15,28 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-099 — In Quarkus dev mode, a listed web origin may confirm an email link
+
+**Date:** 2026-12-07. **Status:** accepted. **Refines:** ADR-066.
+
+### Decision
+
+- `POST /api/v1/auth/confirm` also accepts a browser request whose `Origin` is listed in `zen.csrf.dev-confirm-origins`, **only when Quarkus runs in dev mode** (`quarkus:dev`), and not when the browser reports the request as cross-site.
+- The gate is the launch mode, not the profile. A packaged jar or a native image is never in dev mode, so setting the property in a deployment does nothing; the refusal is logged and names the property.
+- `zen_demo` lists its `flutter run` web client in `%dev`. The local stack mails jZen's own templates (`supabase/config.toml`).
+
+### What this supersedes, and why
+
+- **"browser requests must be same-origin"** (ADR-066, Decision, third bullet) → **narrowed to everything but dev mode.** *Why:* `task run:demo` serves the web client and the API on different ports, so a mailed link opened the app and was then refused, and password recovery could not be finished locally.
+- **A property honoured in every mode, left unset in production** → **rejected.** *Why:* the filter is the framework's, so any application could set it in production and open the rule.
+- **Flutter's dev-server proxy** → **rejected.** *Why:* it rewrites `Host` to the backend's while the browser's `Origin` stays the dev server's, so the request is still cross-origin to the filter.
+
+### Consequence
+
+A backend started from its packaged jar with the dev profile (`scripts/demo.sh`) still refuses the web client's confirmation. Native clients send no `Origin` and were never affected.
+
+---
+
 ## ADR-098 — The server records which sessions a recovery link opened, because the provider does not say
 
 **Date:** 2026-12-07. **Status:** accepted. **Corrects:** ADR-050 (how the two callers are told apart).

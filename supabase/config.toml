@@ -46,8 +46,14 @@ file_size_limit = "50MiB"
 
 [auth]
 enabled = true
-site_url = "http://localhost:8080"
-additional_redirect_urls = ["http://localhost:8080/auth/callback", "http://localhost:5173"]
+# The origin the mailed links point at ({{ .SiteURL }} in the templates below): the backend, which
+# serves /auth/confirm, on the port `task run:demo` and `task test:e2e` use. This file cannot follow
+# ZEN_APP_PORT, so a backend on another port (`task run:server` is on 8080) needs the link's port
+# changed by hand.
+site_url = "http://localhost:8085"
+# Where a link may return the person, beyond any address on site_url's host. GoTrue replaces an
+# address it does not allow with site_url, which /auth/confirm then refuses.
+additional_redirect_urls = ["http://localhost:8080/auth/callback", "http://localhost:5173", "zendemo://auth-callback"]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
@@ -57,6 +63,17 @@ enable_signup = true
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
+
+# jZen's own templates, so a local link carries the one-time token hash that /api/v1/auth/confirm
+# verifies, as in production. GoTrue's stock {{ .ConfirmationURL }} link cannot finish a password
+# recovery. A stack that is already running reads these only after `supabase stop` and a new start.
+[auth.email.template.confirmation]
+subject = "Confirm your email"
+content_path = "./server/zen-identity/src/main/resources/email-templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your password"
+content_path = "./server/zen-identity/src/main/resources/email-templates/recovery.html"
 
 [analytics]
 enabled = false

@@ -312,4 +312,191 @@ void main() {
       expect(chosen, ['b']);
     });
   });
+
+  group('a plain action that asks for confirmation', () {
+    const question = 'Delete both withdrawals?';
+    const warning = 'This cannot be undone.';
+    late int runs;
+    late int plainRuns;
+    ZenResult<Object?> confirmOutcome = const ZenResult.ok(null);
+
+    Widget confirmApp() => conflictApp(
+      home: Scaffold(
+        body: ZenConflictBanner(
+          store: fixture.phone,
+          sources: const [],
+          issues: [
+            ZenIssueSource(
+              issues: () => [
+                ZenIssue(
+                  id: 'confirm',
+                  title: 'Goal is below zero',
+                  description: 'Two withdrawals took it to -20.',
+                  actions: [
+                    ZenIssueAction(
+                      label: 'Delete withdrawals',
+                      confirmation: const ZenIssueConfirmation(
+                        title: question,
+                        message: warning,
+                        confirmLabel: 'Delete',
+                      ),
+                      run: () async {
+                        runs++;
+                        return confirmOutcome;
+                      },
+                    ),
+                    ZenIssueAction(
+                      label: 'Leave it',
+                      run: () async {
+                        plainRuns++;
+                        return confirmOutcome;
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Future<void> open(WidgetTester tester) async {
+      runs = 0;
+      plainRuns = 0;
+      confirmOutcome = const ZenResult.ok(null);
+      await setUp0(tester, withConflict: false);
+      await tester.pumpWidget(confirmApp());
+      await tester.tap(find.text('Review'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Goal is below zero'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    bool actionEnabled(WidgetTester tester) =>
+        tester.widget<ZenButton>(find.widgetWithText(ZenButton, 'Delete withdrawals')).onPressed !=
+        null;
+
+    testWidgets('it asks first, in the application\'s words', (tester) async {
+      await open(tester);
+      await press(tester, 'Delete withdrawals');
+      expect(find.text(question), findsOneWidget);
+      expect(find.text(warning), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(runs, 0);
+    });
+
+    testWidgets('cancelling runs nothing, shows no error and keeps the issue listed', (
+      tester,
+    ) async {
+      await open(tester);
+      await press(tester, 'Delete withdrawals');
+      await press(tester, 'Cancel');
+      expect(runs, 0);
+      expect(find.text(question), findsNothing);
+      expect(find.textContaining('Couldn\'t do that'), findsNothing);
+      expect(actionEnabled(tester), isTrue);
+
+      Navigator.of(tester.element(find.text('Delete withdrawals'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Goal is below zero'), findsOneWidget);
+    });
+
+    testWidgets('dismissing the question is a cancel', (tester) async {
+      await open(tester);
+      await press(tester, 'Delete withdrawals');
+      Navigator.of(tester.element(find.text(question))).pop();
+      await tester.pumpAndSettle();
+      expect(runs, 0);
+      expect(find.textContaining('Couldn\'t do that'), findsNothing);
+      expect(actionEnabled(tester), isTrue);
+    });
+
+    testWidgets('confirming runs exactly once', (tester) async {
+      await open(tester);
+      await press(tester, 'Delete withdrawals');
+      await press(tester, 'Delete');
+      expect(runs, 1);
+      expect(plainRuns, 0);
+    });
+
+    testWidgets('a failure after confirming is shown and the issue stays', (tester) async {
+      await open(tester);
+      confirmOutcome = const ZenResult.err(ZenValidationError('The goal is locked.'));
+      await press(tester, 'Delete withdrawals');
+      await press(tester, 'Delete');
+      expect(runs, 1);
+      expect(find.text('Couldn\'t do that: The goal is locked.'), findsOneWidget);
+      expect(find.text('Delete withdrawals'), findsOneWidget);
+    });
+
+    testWidgets('a second tap before the question shows asks only once', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Delete withdrawals'));
+      await tester.tap(find.text('Delete withdrawals'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text(question), findsOneWidget);
+      await press(tester, 'Delete');
+      expect(runs, 1);
+    });
+
+    testWidgets('an action with no confirmation runs at once', (tester) async {
+      await open(tester);
+      await press(tester, 'Leave it');
+      expect(plainRuns, 1);
+      expect(find.text('Cancel'), findsNothing);
+    });
+
+    testWidgets('the question meets contrast, target size and naming', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      await press(tester, 'Delete withdrawals');
+      expect(tester.getSemantics(find.text(question)), isSemantics(isHeader: true));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+    });
+
+    testWidgets('both buttons can be reached on a landscape phone at 200% text', (tester) async {
+      // Opened at the usual size first: the way to the issue is another screen's concern.
+      await open(tester);
+      tester.view.physicalSize = const Size(667, 320);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      Future<void> reach(String label) async {
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await press(tester, label);
+      }
+
+      Future<void> ask() async {
+        await tester.scrollUntilVisible(
+          find.text('Delete withdrawals'),
+          80,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await reach('Delete withdrawals');
+      }
+
+      await ask();
+      await reach('Cancel');
+      expect(runs, 0);
+
+      await ask();
+      await reach('Delete');
+      expect(runs, 1);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

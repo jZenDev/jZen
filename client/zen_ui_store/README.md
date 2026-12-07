@@ -49,6 +49,23 @@ final issues = [
 ];
 ```
 
+A plain action runs as soon as it is pressed. Give one that deletes or changes something a
+`confirmation`: the issue screen asks it first, in your words, and calls `run` only on your
+`confirmLabel`. Cancelling, or dismissing the question, runs nothing, shows no error and keeps the
+issue.
+
+```dart
+ZenIssueAction(
+  label: 'Delete the second withdrawal',
+  confirmation: const ZenIssueConfirmation(
+    title: 'Delete the withdrawal?',
+    message: 'The record is removed from every device.',
+    confirmLabel: 'Delete',
+  ),
+  run: () => deleteWithdrawal(id),
+),
+```
+
 An action can need something from the person first. `ZenIssueAction.choose` takes
 `choices: [(id, label), ...]` and a `run: (id) => ...`; `ZenIssueAction.text` takes a `fieldLabel` and
 a `run: (text) => ...`. The issue screen asks (a list of choices, or a text field, in the platform's

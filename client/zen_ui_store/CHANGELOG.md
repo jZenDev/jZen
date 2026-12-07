@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ZenIssueAction(label:, run:)` takes an optional `confirmation: ZenIssueConfirmation(title:, message:, confirmLabel:)`: `ZenIssueScreen` asks it before calling `run`, and cancelling calls nothing and shows nothing. Without it the action runs as soon as it is pressed, as before (#350).
 - `ZenSyncStatusBanner` words `ZenSyncIssue.keychainUnreadable` ("Unlock the device and open the app again") in `en` and `uk` (`syncKeychainUnreadable`) (ADR-095, #341)
 - The prompt of a `ZenIssueAction.choose` no longer adds safe-area padding of its own: `showAdaptivePresentation` now keeps a Cupertino sheet's content clear of the notch and the home indicator, so the prompt keeps its landscape margin without the workaround (#328).
 - Devices that share a name are numbered ("iPhone #1", "iPhone #2") on the conflict list, when settling many records at once, and on the record screen, so two choices never read alike; the same device keeps its number across them. A card's "version n of m" now counts only one device's own versions (ADR-092, #310).

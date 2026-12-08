@@ -67,6 +67,12 @@
       <groupId>org.eclipse.microprofile.openapi</groupId>
       <artifactId>microprofile-openapi-api</artifactId>
     </dependency>
+    <!-- Wording of the /auth/confirm landing page: a typed @MessageBundle, so an application adds a
+         language jZen does not ship with one messages file (ADR-101). -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-qute</artifactId>
+    </dependency>
     <!-- SupabaseAuthClient is a @RegisterRestClient interface. -->
     <dependency>
       <groupId>io.quarkus</groupId>

@@ -57,6 +57,34 @@ The Continue page is a GET and does not verify or spend the token hash. The appl
 the hash only after the person continues, then posts it once to `/api/v1/auth/confirm`. A timeout
 may leave the verification outcome unknown; the one-time hash is never retried.
 
+### Name, style and translate the Continue page
+
+Without configuration the page names no product and is written in English or Ukrainian. Set what
+it should show in the application's `application.properties`:
+
+```properties
+zen.identity.confirm-page.application-name=Prudent
+# A file this server serves, for example from META-INF/resources. A full URL is refused.
+zen.identity.confirm-page.logo=/icons/Icon-192.png
+# The Continue button, written as #rrggbb.
+zen.identity.confirm-page.accent-color=#0f766e
+```
+
+The language follows the browser's `Accept-Language` over `zen.i18n.supported`. To add one jZen
+does not ship, list it there and put its wording in
+`src/main/resources/messages/zenAuthConfirm_<tag>.properties`, saved as UTF-8:
+
+```properties
+heading=Dalej
+prompt=Przejdź dalej, aby dokończyć logowanie.
+action=Dalej
+incompleteLink=Ten link z wiadomości jest niepełny.
+unsupportedType=Ten typ linku nie jest obsługiwany.
+unavailableTarget=Ten adres powrotu jest niedostępny.
+```
+
+A supported language with no such file is shown the next language the reader accepts, or English.
+
 A recovery link verified this way lets its session set a new password once, within 15 minutes,
 without the current one. **Password recovery therefore needs the `recovery.html` template**: a
 session from a `{{ .ConfirmationURL }}` link reaches the app signed in, but is asked for the

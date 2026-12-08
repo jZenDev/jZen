@@ -375,7 +375,7 @@ class DatabasePrivilegeTest {
           new String[] {
             "R__identity_application_role.sql",
             "R__identity_data_api_lockdown.sql",
-            "R__identity_recovery_grants_row_level_security.sql",
+            "V20261208091932__identity_recovery_grants_policy.sql",
             "R__jobs_row_level_security.sql",
             "R__ratelimit_row_level_security.sql"
           }) {

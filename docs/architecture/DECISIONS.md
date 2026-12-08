@@ -15,6 +15,29 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-100 — A repeatable migration does not name a table that a timestamped migration creates
+
+**Date:** 2026-12-08. **Status:** accepted. **Refines:** ADR-036 (where a table's policy lives).
+
+### Decision
+
+- The `zen_runtime` policy for `zen_recovery_grants` moves to `V20261208091932__identity_recovery_grants_policy.sql`, which also creates the role if no repeatable has run yet.
+- `R__identity_recovery_grants_row_level_security.sql` stays and does nothing.
+- For a table a timestamped migration creates, the row-level security and the policy go in versioned migrations.
+
+### What this supersedes, and why
+
+- **"Use them for grants, privileges and policies"** (STANDARDS "Database migrations", repeatables) → **narrowed.** *Why:* Flyway runs repeatables even when a `target` stops the versioned migrations. The recovery-grant repeatable then failed on a table that did not exist yet, so an application could not migrate to the version before its own migration (issue #362).
+- **Returning early when the table is missing** → **rejected.** *Why:* Flyway records the repeatable as applied and does not run it again, so a database migrated in two steps would keep row-level security with no policy, and every recovery would be refused without an error.
+- **The same guard with `${flyway:timestamp}` in a comment** → **rejected.** *Why:* the script then runs on every migrate, so the migrate job never reports an up-to-date schema and the history grows a row each time.
+- **Deleting the repeatable** → **rejected.** *Why:* databases have recorded it, and the migrate job refuses an image that lacks an applied migration (ADR-038).
+
+### Consequence
+
+The repeatables for `zen_jobs` and `zen_rate_limit_counters` keep their shape: their tables come from versions 100 and 200, below any version an application migration has. `FlywayTargetTest` migrates an empty database to `20260804113000` and then to latest.
+
+---
+
 ## ADR-099 — In Quarkus dev mode, a listed web origin may confirm an email link
 
 **Date:** 2026-12-07. **Status:** accepted. **Refines:** ADR-066.

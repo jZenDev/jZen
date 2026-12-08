@@ -300,6 +300,9 @@ Three rules the walking skeleton established, all mandatory for every backend mo
   after every versioned migration, they re-run whenever their checksum changes — so unlike a
   versioned migration a repeatable **may** be edited — and in exchange every statement in one must
   be idempotent. Use them for grants, privileges and policies; never for a schema step.
+  They also run when a Flyway `target` stops the versioned migrations, so a repeatable never names a
+  table that a timestamped migration creates: that table's policy goes in a versioned migration
+  ([`DECISIONS.md`](./DECISIONS.md) ADR-100).
 - **An applied migration is immutable — including its comments.** Flyway checksums the whole file,
   so correcting a typo in a comment block is indistinguishable from rewriting the DDL: every
   database that already ran it fails validation at startup and will not boot until it is repaired.

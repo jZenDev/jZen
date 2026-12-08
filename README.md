@@ -268,13 +268,13 @@ task build:apps:runners     # every runner this host can build, also part of `ta
 ```
 
 **Testing the email links.** A confirmation or recovery link returns to `zendemo://auth-callback`,
-a custom scheme registered per platform, and you do not need an inbox to exercise it — take one
-real token and replay the link from the terminal:
+a custom scheme registered per platform. To exercise it from the terminal, take the `token_hash`
+from a mailed link (the local mailbox, [docs/EMAIL_AUTH.md](docs/EMAIL_AUTH.md)) and open:
 
 ```bash
-xcrun simctl openurl booted "zendemo://auth-callback#access_token=…&type=recovery"
-adb shell "am start -a android.intent.action.VIEW -d 'zendemo://auth-callback#…'"
-open "zendemo://auth-callback#…"                      # macOS
+xcrun simctl openurl booted "zendemo://auth-callback?token_hash=…&type=recovery"
+adb shell "am start -a android.intent.action.VIEW -d 'zendemo://auth-callback?token_hash=…&type=recovery'"
+open "zendemo://auth-callback?token_hash=…&type=recovery"   # macOS
 ```
 
 A native build signs in through the same backend the web app uses; the scheme only decides where

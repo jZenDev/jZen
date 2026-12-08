@@ -1,5 +1,6 @@
 package zen.identity.auth;
 
+import io.quarkus.runtime.LaunchMode;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -12,7 +13,9 @@ import jakarta.ws.rs.ext.Provider;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import zen.proto.v1.ZenError;
@@ -90,6 +93,17 @@ public class CsrfFilter implements ContainerRequestFilter {
 
   @Inject SecurityIdentity identity;
 
+  /**
+   * Browser origins other than this service's own that may confirm an email link, for a web client
+   * that a development server serves on another port. <strong>Read only in Quarkus dev mode</strong>
+   * ({@code quarkus:dev}). A packaged jar or a native image never is, whatever its profile or
+   * environment says, so no deployment can open the same-origin rule with this.
+   */
+  @ConfigProperty(name = "zen.csrf.dev-confirm-origins")
+  Optional<List<String>> devConfirmOrigins = Optional.empty();
+
+  LaunchMode launchMode = LaunchMode.current();
+
   @Override
   public void filter(ContainerRequestContext ctx) {
     if (!enabled) {
@@ -99,8 +113,14 @@ public class CsrfFilter implements ContainerRequestFilter {
       return;
     }
     if (CsrfRules.requiresSameOrigin(ctx.getMethod(), ctx.getUriInfo().getPath())
-        && !sameOrigin(ctx)) {
-      refuse(ctx, "a cross-origin email-link confirmation was refused");
+        && !sameOrigin(ctx)
+        && !trustedDevOrigin(ctx)) {
+      refuse(
+          ctx,
+          listedDevOrigin(ctx) && launchMode != LaunchMode.DEVELOPMENT
+              ? "a cross-origin email-link confirmation was refused;"
+                  + " zen.csrf.dev-confirm-origins is read only in Quarkus dev mode"
+              : "a cross-origin email-link confirmation was refused");
       return;
     }
     if (identity == null || identity.isAnonymous()) {
@@ -152,6 +172,22 @@ public class CsrfFilter implements ContainerRequestFilter {
     } catch (IllegalArgumentException e) {
       return false;
     }
+  }
+
+  /**
+   * The development exception: dev mode, an exactly listed {@code Origin}, and a browser that does
+   * not report another site. Another port on the same host is {@code same-site}.
+   */
+  private boolean trustedDevOrigin(ContainerRequestContext ctx) {
+    String fetchSite = ctx.getHeaderString("Sec-Fetch-Site");
+    return launchMode == LaunchMode.DEVELOPMENT
+        && listedDevOrigin(ctx)
+        && (fetchSite == null || "same-site".equalsIgnoreCase(fetchSite));
+  }
+
+  private boolean listedDevOrigin(ContainerRequestContext ctx) {
+    String origin = ctx.getHeaderString("Origin");
+    return origin != null && devConfirmOrigins.orElse(List.of()).contains(origin);
   }
 
   private static int effectivePort(URI uri) {

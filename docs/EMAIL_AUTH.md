@@ -5,6 +5,28 @@ The reference Go templates are [confirmation.html](../server/zen-identity/src/ma
 and [recovery.html](../server/zen-identity/src/main/resources/email-templates/recovery.html). Copy
 each into the matching Supabase Auth email template before enabling the flow.
 
+## The local stack
+
+[supabase/config.toml](../supabase/config.toml) points the local stack at both templates, so
+password recovery can be finished in `task run:demo`: ask for a reset, open the local mailbox
+(`http://127.0.0.1:54324`), follow the link and choose **Continue**. Nothing is mailed outside the
+machine. Sign-up sends no confirmation mail there (`enable_confirmations = false`).
+
+`POST /api/v1/auth/confirm` refuses a cross-origin browser request, and the demo's web app is on
+another port than its backend. Under `quarkus:dev` the demo's `%dev` profile lists that origin in
+`zen.csrf.dev-confirm-origins`; no packaged jar or native image reads the property. A backend
+started from its jar (`scripts/demo.sh`) therefore still refuses the link in a browser.
+
+- The link points at `site_url`, `http://localhost:8085`, where `run:demo` serves the backend.
+  `config.toml` cannot follow `ZEN_APP_PORT`; for a backend on another port, such as `run:server`
+  on 8080, change the port in the link.
+- Continue returns to the web client at `http://localhost:5200/`, which the demo server's `%dev`
+  profile takes from `ZEN_WEB_PORT`. `AUTH_REDIRECT_URI` overrides it.
+- A native build asks for `zendemo://auth-callback`, which the local stack allows; the server must
+  also list it in `AUTH_REDIRECT_URIS`.
+- A stack that was already running keeps its old templates until `task stop:supabase` and a new
+  start.
+
 ## Configure the hosted Supabase project
 
 1. Set the project's **Site URL** to the public application origin (scheme and host only, with no

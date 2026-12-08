@@ -7,13 +7,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.quarkus.runtime.LaunchMode;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Cookie;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
+import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -38,6 +42,7 @@ import zen.proto.v1.ZenError;
 class CsrfFilterTest {
 
   private static final String PATH = "/api/v1/auth/logout";
+  private static final String DEV_ORIGIN = "http://localhost:5200";
 
   @Test
   void aMutatingCallWithASessionCookieAndNoHeaderIsRefused() {
@@ -164,6 +169,78 @@ class CsrfFilterTest {
     disabled.filter(ctx);
 
     verify(ctx, never()).abortWith(any());
+  }
+
+  @Test
+  void aCrossOriginConfirmationIsRefusedWithNoDevOrigin() {
+    ContainerRequestContext ctx = confirmation(DEV_ORIGIN, "same-site");
+
+    CsrfFilter filter = filter(anonymous());
+    filter.launchMode = LaunchMode.DEVELOPMENT;
+    filter.filter(ctx);
+
+    assertEquals(403, abortedStatus(ctx));
+  }
+
+  @Test
+  void devModeAcceptsAConfirmationFromAListedOrigin() {
+    ContainerRequestContext ctx = confirmation(DEV_ORIGIN, "same-site");
+
+    devFilter(LaunchMode.DEVELOPMENT).filter(ctx);
+
+    verify(ctx, never()).abortWith(any());
+  }
+
+  @Test
+  void theDevOriginIsIgnoredOutsideDevMode() {
+    // NORMAL is what every packaged jar and native image runs in, production included. A deployment
+    // that sets the property there must get nothing for it.
+    for (LaunchMode mode : LaunchMode.values()) {
+      if (mode == LaunchMode.DEVELOPMENT) {
+        continue;
+      }
+      ContainerRequestContext ctx = confirmation(DEV_ORIGIN, "same-site");
+
+      devFilter(mode).filter(ctx);
+
+      assertEquals(403, abortedStatus(ctx), mode.name());
+    }
+  }
+
+  @Test
+  void devModeStillRefusesAnUnlistedOrigin() {
+    ContainerRequestContext ctx = confirmation("http://localhost:9999", "same-site");
+
+    devFilter(LaunchMode.DEVELOPMENT).filter(ctx);
+
+    assertEquals(403, abortedStatus(ctx));
+  }
+
+  @Test
+  void devModeStillRefusesAListedOriginTheBrowserCallsCrossSite() {
+    ContainerRequestContext ctx = confirmation(DEV_ORIGIN, "cross-site");
+
+    devFilter(LaunchMode.DEVELOPMENT).filter(ctx);
+
+    assertEquals(403, abortedStatus(ctx));
+  }
+
+  private static CsrfFilter devFilter(LaunchMode mode) {
+    CsrfFilter filter = filter(anonymous());
+    filter.devConfirmOrigins = Optional.of(List.of(DEV_ORIGIN));
+    filter.launchMode = mode;
+    return filter;
+  }
+
+  /** The email-link confirmation as a browser sends it to a service on port 8085. */
+  private static ContainerRequestContext confirmation(String origin, String fetchSite) {
+    ContainerRequestContext ctx = request("POST", "/api/v1/auth/confirm", Map.of(), null);
+    UriInfo uriInfo = ctx.getUriInfo();
+    when(uriInfo.getRequestUri())
+        .thenReturn(URI.create("http://localhost:8085/api/v1/auth/confirm"));
+    when(ctx.getHeaderString("Origin")).thenReturn(origin);
+    when(ctx.getHeaderString("Sec-Fetch-Site")).thenReturn(fetchSite);
+    return ctx;
   }
 
   /** A filter whose caller holds an accepted session — the state the check applies to. */

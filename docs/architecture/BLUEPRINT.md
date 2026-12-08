@@ -195,7 +195,9 @@ rides on an ambient credential the server *accepts*, and a request it does not a
 forge with. `CsrfRules` holds the exemptions (the endpoints that run before a session exists,
 `refresh`, and the machine-called job trigger) with the reason for each. This is defence in depth,
 not an open hole being closed: all four cookies are `SameSite=Lax`, so a cross-site POST carries no
-session in the first place. On the client, `ZenClient.recoverSession` turns a 401 into one renewal
+session in the first place. `POST /auth/confirm` creates a session from a credential the caller
+supplies, so it also requires a browser request to be same-origin; under `quarkus:dev` only, an
+origin listed in `zen.csrf.dev-confirm-origins` is accepted too (ADR-099). On the client, `ZenClient.recoverSession` turns a 401 into one renewal
 and one replay, so the hour-long access token is renewed from the seven-day refresh token instead of
 ending the session. Separately, `POST /auth/logout` now calls
 GoTrue `POST /logout?scope=local` with the caller's access token, so the refresh token behind the

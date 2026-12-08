@@ -5,9 +5,12 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import java.net.URI;
+import java.util.function.Function;
 import zen.identity.AuthException;
 
 /**
@@ -17,6 +20,8 @@ import zen.identity.AuthException;
  * target and renders a Continue link; the one-time hash is not sent to GoTrue here. Following
  * Continue opens the app with the hash in its query, and the app submits it to
  * {@code POST /api/v1/auth/confirm} after an explicit user action.
+ *
+ * <p>What the page looks like and says is {@link AuthConfirmPage}'s.
  */
 @Path("/auth/confirm")
 public class AuthConfirmResource {
@@ -28,10 +33,12 @@ public class AuthConfirmResource {
   private static final int MAX_TOKEN_HASH_LENGTH = 512;
 
   private final RedirectTargets redirectTargets;
+  private final AuthConfirmPage landingPage;
 
   @Inject
-  public AuthConfirmResource(RedirectTargets redirectTargets) {
+  public AuthConfirmResource(RedirectTargets redirectTargets, AuthConfirmPage landingPage) {
     this.redirectTargets = redirectTargets;
+    this.landingPage = landingPage;
   }
 
   @GET
@@ -39,12 +46,18 @@ public class AuthConfirmResource {
   public Response landing(
       @QueryParam("token_hash") String tokenHash,
       @QueryParam("type") String type,
-      @QueryParam("next") String requestedTarget) {
+      @QueryParam("next") String requestedTarget,
+      @Context HttpHeaders headers) {
+    // Read from the context rather than a @HeaderParam, which would put the header in the
+    // published contract: it is the browser's own, not something an API client chooses here.
+    String languages = headers.getHeaderString(HttpHeaders.ACCEPT_LANGUAGE);
     if (tokenHash == null || tokenHash.isBlank() || tokenHash.length() > MAX_TOKEN_HASH_LENGTH) {
-      return page(Response.Status.BAD_REQUEST, "This email link is incomplete.", null);
+      return page(
+          Response.Status.BAD_REQUEST, languages, AuthConfirmMessages::incompleteLink, null);
     }
     if (!"signup".equals(type) && !"recovery".equals(type)) {
-      return page(Response.Status.BAD_REQUEST, "This email link type is not supported.", null);
+      return page(
+          Response.Status.BAD_REQUEST, languages, AuthConfirmMessages::unsupportedType, null);
     }
 
     final String target;
@@ -52,42 +65,29 @@ public class AuthConfirmResource {
       target = redirectTargets.resolve(requestedTarget);
     } catch (AuthException refusedTarget) {
       // Do not reflect an untrusted return address into HTML, logs, or a Location header.
-      return page(Response.Status.BAD_REQUEST, "This return address is not available.", null);
+      return page(
+          Response.Status.BAD_REQUEST, languages, AuthConfirmMessages::unavailableTarget, null);
     }
 
     URI continueUri =
-        UriBuilder.fromUri(target).queryParam("token_hash", tokenHash).queryParam("type", type).build();
-    return page(Response.Status.OK, "Continue to finish signing in.", continueUri);
+        UriBuilder.fromUri(target)
+            .queryParam("token_hash", tokenHash)
+            .queryParam("type", type)
+            .build();
+    return page(Response.Status.OK, languages, AuthConfirmMessages::prompt, continueUri);
   }
 
-  private static Response page(Response.Status status, String message, URI continueUri) {
-    String action =
-        continueUri == null
-            ? ""
-            : "<a class=\"continue\" href=\"" + escapeHtml(continueUri.toASCIIString()) + "\">Continue</a>";
-    String html =
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            + "<title>Continue</title></head><body><main><h1>Continue</h1><p>"
-            + escapeHtml(message)
-            + "</p>"
-            + action
-            + "</main></body></html>";
+  private Response page(
+      Response.Status status,
+      String languages,
+      Function<AuthConfirmMessages, String> message,
+      URI continueUri) {
     return Response.status(status)
         .type("text/html; charset=UTF-8")
         .header(REFERRER_POLICY, NO_REFERRER)
         .header(CACHE_CONTROL, NO_STORE)
         .header("X-Content-Type-Options", "nosniff")
-        .entity(html)
+        .entity(landingPage.render(languages, message, continueUri))
         .build();
-  }
-
-  private static String escapeHtml(String value) {
-    return value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&#39;");
   }
 }

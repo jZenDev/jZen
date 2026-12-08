@@ -15,6 +15,29 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-101 — The application names, styles and translates the `/auth/confirm` page
+
+**Date:** 2026-12-08. **Status:** accepted. **Refines:** ADR-066, ADR-044.
+
+### Decision
+
+- `zen.identity.confirm-page.application-name`, `.logo` and `.accent-color` brand the page. The logo is a path on this server, the colour is `#rrggbb`, and a wrong value stops startup. The link text is black or white, whichever contrasts more with the colour.
+- The wording is a typed Qute `@MessageBundle`, `zenAuthConfirm`, shipped in `en` and `uk`. An application adds a language with `messages/zenAuthConfirm_<tag>.properties` and `zen.i18n.supported`.
+- The language follows `Accept-Language` over the supported languages that have wording, English otherwise. `lang` always names the language the text is in.
+- With no configuration the page has the same English text, now styled for a phone and for light and dark.
+- It still has no script and nothing from another origin, keeps `no-store` and `no-referrer`, and `GET` does not send the token to GoTrue.
+- `zen-identity` now depends on `quarkus-qute`.
+
+### What this supersedes, and why
+
+- **"then renders an explicit Continue link"** (ADR-066) → **refined.** *Why:* the page was unnamed, unstyled and English only, so a person arriving from an application's own mail could not tell whose page it was (issue #356).
+
+### Consequence
+
+The mechanism is the framework's, the name and any further language are the application's, with no Java to write.
+
+---
+
 ## ADR-100 — A repeatable migration does not name a table that a timestamped migration creates
 
 **Date:** 2026-12-08. **Status:** accepted. **Refines:** ADR-036 (where a table's policy lives).

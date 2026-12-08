@@ -172,7 +172,7 @@ OpenAPI and supplies the referenced component schemas through its static `META-I
 `IdentityRepository` contract: `POST /api/v1/auth/{login,register,restore-password,confirm,logout,refresh}` and
 `GET /api/v1/auth/identity`. Confirmation and recovery templates link to `/auth/confirm`, whose GET
 only renders a Continue action; the app posts the one-time hash to `/api/v1/auth/confirm` after the
-person continues. The old fragment exchange remains for already-sent messages. Operator setup is
+person continues. The application names, styles and translates that page (ADR-101). The old fragment exchange remains for already-sent messages. Operator setup is
 documented in [`../EMAIL_AUTH.md`](../EMAIL_AUTH.md). Each API returns a typed proto (`Response` + `@Schema(ref=...)`);
 errors return the shared `ZenError` proto via an exception mapper.
 

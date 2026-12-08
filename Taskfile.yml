@@ -284,12 +284,13 @@ tasks:
         checkv node    "node --version | tr -d v"                                      "nvm install"                                  "$(pin_node)"    "nvm use"
         checkv pnpm    "pnpm --version"                                                "corepack enable"                              "$(pin_pnpm admin/package.json)" "corepack enable"
 
-        # The two package.json files must agree, or corepack would enforce a different pnpm
+        # The three package.json files must agree, or corepack would enforce a different pnpm
         # per package and doctor would only ever see the first one.
         pm_core=$(pin_pnpm admin/package.json)
         pm_app=$(pin_pnpm {{.DEMO_ADMIN_DIR}}/package.json)
-        if [ "$pm_core" != "$pm_app" ]; then
-          printf '  \033[31mDRIFT\033[0m %-13s packageManager disagrees: admin=%s demo_admin=%s\n' "pnpm pin" "$pm_core" "$pm_app"
+        pm_brand=$(pin_pnpm brand/package.json)
+        if [ "$pm_core" != "$pm_app" ] || [ "$pm_core" != "$pm_brand" ]; then
+          printf '  \033[31mDRIFT\033[0m %-13s packageManager disagrees: admin=%s demo_admin=%s brand=%s\n' "pnpm pin" "$pm_core" "$pm_app" "$pm_brand"
           missing=1
         fi
 
@@ -459,11 +460,14 @@ tasks:
       the verify:contracts drift gate: a re-encoded PNG differs byte for byte across sharp builds
       without the picture changing. Change the master, run this, commit the output.
     vars:
-      SHARP: pnpm --dir {{.ROOT_DIR}}/brand exec sharp
+      # `cd`, never `pnpm --dir`: corepack picks the pnpm version from the "packageManager" of the
+      # directory it is started in, before pnpm reads its flags, so `--dir` from the root runs
+      # whatever pnpm the registry calls latest.
+      SHARP: cd {{.ROOT_DIR}}/brand && pnpm exec sharp
       SVG: "{{.ROOT_DIR}}/brand/jzen-icon.svg"
       OUT: "{{.ROOT_DIR}}/brand/build"
     cmds:
-      - pnpm --dir brand install --frozen-lockfile
+      - cd brand && pnpm install --frozen-lockfile
       - mkdir -p {{.OUT}}
       - "{{.SHARP}} -i {{.SVG}} -o {{.OUT}}/icon.png resize 1024 1024"
       # The mark spans nearly the whole canvas; maskable and adaptive icons crop to a ~40% radius

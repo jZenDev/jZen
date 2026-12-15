@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as root:
 
     print("a run belongs to the branch its brief names")
     for brief in ("review PR 300 on branch fix/other", "review the current branch",
-                  "review fix/code-style", "review old-fix/code", "review fix/code/two"):
+                  "review fix/code-style", "review old-fix/code", "review fix/code/two", "read fix/code.md"):
         rc,err = run(root, CREATE, both(brief=brief))
         check(f"{brief!r} does not count", rc==2, err[:200])
     for brief in ("range origin/main...fix/code", "branch `fix/code`.", "origin/fix/code, issue #3"):
@@ -95,6 +95,11 @@ with tempfile.TemporaryDirectory() as root:
     g("update-ref","refs/remotes/origin/fix/pushed","fix/code")
     rc,err = run(root, "gh pr create --head fix/pushed", [])
     check("a head that exists only on the remote is compared there", rc==2 and "jzen-reviewer" in err, err[:200])
+    for head in ("B=fix/code; gh pr create --head \"$B\"", "gh pr create -Hfix/code"):
+        rc,err = run(root, head, [])
+        check(f"reads the branch from {head!r}", rc==2 and "`fix/code`" in err, err[:200])
+    rc,err = run(root, 'gh pr create --head "$(git branch --show-current)"', [])
+    check("asks for a literal head when it cannot know it", rc==2 and "literally" in err, err[:200])
     rc,err = run(root, "gh pr create --head fix/nowhere", [])
     check("an unknown head blocks instead of passing", rc==2 and "git fetch" in err, err[:200])
     g("checkout","-q","feature/admin")
@@ -118,22 +123,30 @@ with tempfile.TemporaryDirectory() as root:
     print("finding the command")
     for cmd in ('export GH_TOKEN="$(gh auth token)"; git push -u origin x && gh pr create --title "a b"',
                 'git commit -m "Don\'t skip" && gh pr create --title "It\'s done"',
-                'URL="$(gh pr create --fill)"', "gh pr new --fill", "gh -R o/r pr create --fill",
+                'URL="$(gh pr create --fill)"', "gh pr new --fill", "timeout 60 gh pr create --fill", "gh -R o/r pr create --fill",
                 "gh pr \\\n  create --fill", "if true; then gh pr create --fill; fi",
                 "gh pr create --body \"$(cat <<'EOF'\nIt's here\nEOF\n)\""):
         rc,_ = run(root, cmd, [])
         check(f"sees {cmd!r}", rc==2)
     for cmd in ("gh pr view 3", 'echo "gh pr create"', "cat > b.md <<'EOF'\ngh pr create\nEOF", "gh pr create --help",
-                'git commit -m "Block \\"gh pr create\\" early"', "ls # then gh pr create", "rg 'gh pr create' ."):
+                'git commit -m "Block \\"gh pr create\\" early"', "ls #; gh pr create --fill", "rg 'gh pr create' ."):
         rc,err = run(root, cmd, [])
         check(f"ignores {cmd!r}", rc==0, err[:120])
     with tempfile.TemporaryDirectory() as elsewhere:
         rc,_ = run(root, f"cd {root} && {CREATE}", [], cwd=elsewhere)
         check("follows a cd to the repository", rc==2)
-        rc,_ = run(root, f'W={root}; cd "$W" && {CREATE}', [], cwd=elsewhere)
-        check("follows a cd through a variable", rc==2)
+        rc,err = run(root, f'W={root}; cd "$W" && {CREATE}', [], cwd=elsewhere)
+        check("follows a cd through a variable", rc==2 and "jzen-reviewer" in err, err[:200])
         rc,err = run(root, f'cd "$(mktemp -d)" && {CREATE}', [], cwd=root)
         check("says so when it cannot follow the cd", rc==2 and "literal path" in err, err[:200])
+        for cmd in (f'cd "$(mktemp -d)"; cd {root} && {CREATE}', f"cd - ; cd {root}; {CREATE}",
+                    f"(cd {elsewhere} && ls); {CREATE}", f'X=$(cd "$(dirname y)" && pwd); {CREATE}',
+                    f"echo $((1 + 2)); (ls; (cd {elsewhere})); {CREATE}"):
+            rc,err = run(root, cmd, [])
+            check(f"judges the right directory in {cmd.replace(root,'R').replace(elsewhere,'E')!r}",
+                  rc==2 and "jzen-reviewer" in err, err[-200:])
+        rc,err = run(root, f'cd "$(mktemp -d)"; cd {root}; ls', [])
+        check("an unrelated command with the same cds passes", rc==0 and not err, err[-200:])
         rc,_ = run(root, CREATE, [], cwd=elsewhere)
         check("ignores a directory that is not a repository", rc==0)
 
@@ -143,6 +156,8 @@ with tempfile.TemporaryDirectory() as root:
     check("says so when it cannot compare, instead of passing", rc==2 and "git fetch" in err, err[:200])
     p = subprocess.run([sys.executable,GUARD],input="not json",capture_output=True,text=True)
     check("malformed payload never blocks", p.returncode==0)
+    rc,err = run(root, "gh pr create " + "$(" * 5000, [])
+    check("a command it cannot parse blocks instead of crashing", rc==2 and "could not parse" in err, err[-200:])
 
 print("the real configuration")
 repo = os.path.dirname(os.path.dirname(HERE))

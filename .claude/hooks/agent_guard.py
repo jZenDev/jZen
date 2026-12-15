@@ -42,6 +42,8 @@ VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 # Words that may stand before the command they run.
 PREFIXES = {"env", "sudo", "nohup", "time", "command", "exec", "if", "then", "else", "do", "!", "{"}
 MIN_REASON = 8
+# Markers `lex` emits around a subshell or `$(...)`: a `cd` inside does not outlive it.
+OPEN, CLOSE = ["\0("], ["\0)"]
 
 
 def strip_heredocs(cmd: str) -> str:
@@ -67,6 +69,7 @@ def lex(text: str, out: list[list[str]], i: int = 0, nested: bool = False) -> in
     """
     words: list[str] = []
     word: str | None = None
+    depth = 0
 
     def end_word() -> None:
         nonlocal word
@@ -80,6 +83,12 @@ def lex(text: str, out: list[list[str]], i: int = 0, nested: bool = False) -> in
         if words:
             out.append(words)
         words = []
+
+    def substitution(start: int) -> int:
+        out.append(OPEN)
+        after = lex(text, out, start + 2, True)
+        out.append(CLOSE)
+        return after
 
     n = len(text)
     while i < n:
@@ -100,14 +109,14 @@ def lex(text: str, out: list[list[str]], i: int = 0, nested: bool = False) -> in
                     word += text[i + 1:i + 2]
                     i += 2
                 elif text.startswith("$(", i):
-                    i = lex(text, out, i + 2, True)
+                    i = substitution(i)
                     word += "$(...)"
                 else:
                     word += text[i]
                     i += 1
             i += 1
         elif text.startswith("$(", i):
-            i = lex(text, out, i + 2, True)
+            i = substitution(i)
             word = (word or "") + "$(...)"
         elif c == "#" and word is None:
             while i < n and text[i] != "\n":
@@ -115,10 +124,15 @@ def lex(text: str, out: list[list[str]], i: int = 0, nested: bool = False) -> in
         elif c in " \t":
             end_word()
             i += 1
-        elif c == ")" and nested:
+        elif c == ")" and nested and depth == 0:
             end_command()
             return i + 1
-        elif c in ";|&\n()`":
+        elif c in "()":
+            end_command()
+            out.append(OPEN if c == "(" else CLOSE)
+            depth += 1 if c == "(" else -1
+            i += 1
+        elif c in ";|&\n`":
             end_command()
             i += 1
         else:
@@ -141,13 +155,22 @@ def find_create(cmd: str, cwd: str) -> dict | None:
     def expand(s: str) -> str:
         return VARIABLE.sub(lambda m: variables.get(m.group(1) or m.group(2), m.group(0)), s)
 
+    outer: list[str | None] = []
     for words in commands:
+        if words is OPEN:
+            outer.append(where)
+            continue
+        if words is CLOSE:
+            where = outer.pop() if outer else where
+            continue
         env: dict[str, str] = {}
         i = 0
         while i < len(words):
             m = ASSIGNMENT.fullmatch(words[i])
             if m:
                 env[m.group(1)] = m.group(2)
+            elif words[i] == "timeout":
+                i += 1                                  # and its duration
             elif words[i] not in PREFIXES:
                 break
             i += 1
@@ -159,7 +182,7 @@ def find_create(cmd: str, cwd: str) -> dict | None:
             continue
         if rest[0] == "cd":
             target = os.path.expanduser(expand(rest[1])) if len(rest) > 1 else os.path.expanduser("~")
-            path = os.path.join(where, target) if where or os.path.isabs(target) else ""
+            path = os.path.join(where or "", target) if where or os.path.isabs(target) else ""
             where = path if path and os.path.isdir(path) else None
             continue
         if os.path.basename(rest[0]) != "gh":
@@ -172,7 +195,7 @@ def find_create(cmd: str, cwd: str) -> dict | None:
                 positional.append(rest[j])
             j += 1
         if positional[:1] == ["pr"] and positional[1:] in (["create"], ["new"]):
-            args = rest[j:]
+            args = [expand(a) for a in rest[j:]]
             if "--help" not in args and "-h" not in args:
                 return {"args": args, "env": env, "cwd": where}
     return None
@@ -191,6 +214,8 @@ def option(args: list[str], *names: str) -> str | None:
         for n in names:
             if n.startswith("--") and arg.startswith(n + "="):
                 return arg[len(n) + 1:]
+            if not n.startswith("--") and arg.startswith(n) and len(arg) > len(n):
+                return arg[len(n):].lstrip("=")
     return None
 
 
@@ -294,8 +319,17 @@ def main() -> int:
         return 0
     if payload.get("tool_name") != "Bash":
         return 0
-    create = find_create((payload.get("tool_input") or {}).get("command") or "",
-                         payload.get("cwd") or os.getcwd())
+    cmd = (payload.get("tool_input") or {}).get("command") or ""
+    if "gh" not in cmd or not re.search(r"\bpr\b", cmd):
+        return 0                                        # the hook runs on every Bash call
+    try:
+        create = find_create(cmd, payload.get("cwd") or os.getcwd())
+    except Exception as exc:
+        # Only exit 2 blocks, so a crash here would wave the PR through.
+        if not re.search(r"\bpr\s+(create|new)\b", cmd):
+            return 0
+        return block(f"It could not parse this command ({type(exc).__name__}: {exc}).\n"
+                     f"Run `gh pr create` as a plain command of its own.")
     if create is None or skip_reason(create["env"]):
         return 0
 
@@ -311,6 +345,8 @@ def main() -> int:
         return 0
 
     head = option(create["args"], "--head", "-H")
+    if head and "$" in head:
+        return block(f"It cannot tell which branch `--head {head}` means. Write the branch name literally.")
     branch = (head or git(["rev-parse", "--abbrev-ref", "HEAD"], cwd) or "").split(":")[-1]
     tips = [branch, f"origin/{branch}"] if head else ["HEAD"]
     tip = next((t for t in tips if git(["rev-parse", "--verify", "-q", t + "^{commit}"], cwd)), None)

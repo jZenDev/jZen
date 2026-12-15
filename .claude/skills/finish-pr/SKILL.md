@@ -29,9 +29,9 @@ meant, ask.
    rerun of the failed jobs; a failing test is not.
 
 Do not poll for the merge. End the turn and say what is left. At the start of the next turn, whatever it
-is about, look at the PR and finish the steps below if it has merged. Nothing reminds you of this
-later, so keep the remaining steps on the task list. Tell the user that a word from them after the
-merge is what brings you back.
+is about, look at the PR and finish the steps below if it has merged. `finish_guard.py` tells you
+when it has, for a PR this session opened or merged, but only once a message arrives: nothing wakes
+a session on a merge. Tell the user that any message after the merge brings you back.
 
 ## 2. Confirm, then pull
 
@@ -44,6 +44,9 @@ git fetch origin pull/<n>/head
 Go on only when `state` is `MERGED`. `CLOSED` is not merged: keep everything and say so. Read
 `gh pr checks <n>` once more as well: a check that finished red after the merge is on `main` now,
 and the user must hear about it.
+
+If the session itself works in a worktree, leave that first (`ExitWorktree` with `keep`): from inside
+it, git commands on the main checkout are refused, and the worktree cannot be removed.
 
 Then bring `main` up to date. The checkout is shared, so look first
 (`git status --short`, `git branch --show-current`):

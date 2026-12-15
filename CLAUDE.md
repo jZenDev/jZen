@@ -306,15 +306,30 @@ retry problem.
 | `agents/docs-pass` | bring the documents in line with a change, plus an ADR when a decision was made; edits documents only |
 | `hooks/` | the guards above, their config, and their tests |
 
-**Before opening a PR that changes code**, run `jzen-reviewer` on the branch, fix what it marks
-must-fix, then run `docs-pass`. Give each the range and the issue number; give `docs-pass` the
-reviewer's "Documents" list too. A dependency bump or a docs-only change needs neither. Neither
-agent commits, pushes or writes to GitHub. `worktree_guard.py` reads only the main session's
-transcript, so it calls files `docs-pass` edited foreign: compare the index with the agent's list
-of changed files, then commit with `ALLOW_FOREIGN=1`.
+**The agents run themselves; nobody has to know their names.** Start the right one when its moment
+comes, without asking the user to name or approve it, and say in one plain sentence what is being
+checked and about how long it takes.
+
+| Moment | Agent |
+|---|---|
+| The user asks for a PR and the branch changes code | `jzen-reviewer`; fix its must-fix findings and commit; then `docs-pass` with the reviewer's "Documents" list |
+| The user asks, in any words, to review a change, a branch or a PR | `jzen-reviewer` |
+| The user asks to update the documents or tick an issue's boxes after a change | `docs-pass` |
+| A change can be seen in a browser (admin panel, zen_demo) and is about to be called done | `visual-verify` |
+| A fix or refactor touched working code, and no PR is being opened yet | `regression-guard` |
+
+Put the branch name, the range and the issue number in each brief. Neither `jzen-reviewer` nor
+`docs-pass` commits, pushes or writes to GitHub: that stays with the main session.
+
+`.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each agent
+the changed files call for has a finished run for that branch. `.claude/hooks/agent-map.json` says
+which files call for which agent; add a rule there for every new agent that a PR should summon. A
+docs-only branch passes. For a dependency bump, a change already reviewed in another session, or a
+user who said no, prefix the command with `SKIP_AGENTS="<reason>"` and tell the user.
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
-`python3 .claude/hooks/test_skill_guard.py` and `python3 .claude/hooks/test_verify_guard.py`.
+`python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
+`python3 .claude/hooks/test_worktree_guard.py` and `python3 .claude/hooks/test_agent_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —

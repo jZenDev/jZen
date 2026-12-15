@@ -61,6 +61,17 @@ with tempfile.TemporaryDirectory() as root:
     rc,err = run(root, 'git commit -m "x"', [edit(os.path.join(root,"mine.txt"))])
     check("but an unexplained new file still blocks", rc==2 and "gen.txt" in err, err[:200])
 
+    print("commit: files a subagent wrote")
+    sub = os.path.join(root,"t","subagents"); os.makedirs(sub)
+    with open(os.path.join(sub,"agent-1.jsonl"),"w") as f:
+        f.write(json.dumps(edit(os.path.join(root,"gen.txt")))+"\n")
+    rc,err = run(root, 'git commit -m "x"', [edit(os.path.join(root,"mine.txt"))])
+    check("a file this session's subagent edited counts as the session's", rc==0, err[:200])
+    subprocess.run(["git","add","theirs.txt"],**q)
+    rc,err = run(root, 'git commit -m "x"', [edit(os.path.join(root,"mine.txt"))])
+    check("and a file neither of them wrote still blocks",
+          rc==2 and "theirs.txt" in err and "gen.txt" not in err, err[:200])
+
     print("branch switch under foreign changes")
     subprocess.run(["git","restore","--staged","."],**q)
     subprocess.run(["git","branch","-q","feature/x"],**q)

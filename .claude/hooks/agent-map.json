@@ -1,0 +1,28 @@
+{
+  "//": "Which subagent a PR needs, by the files it changes. Listed in the order they run. See .claude/hooks/agent_guard.py.",
+  "rules": [
+    {
+      "agent": "jzen-reviewer",
+      "why": "independent review of the finished change (about 5 minutes)",
+      "required": true,
+      "paths": ["*"],
+      "exempt": ["*.md", "docs/*", "*LICENSE", "*.lock", "*pnpm-lock.yaml", "*.png", "*.svg", "*.ico",
+                 "*/generated/*", "*.generated.ts", "*.pb.dart", "*.pbjson.dart", "*.pbenum.dart"]
+    },
+    {
+      "agent": "visual-verify",
+      "why": "the change can show in a browser, so look at it there",
+      "required": false,
+      "paths": ["admin/src/*", "apps/*/*_admin/src/*", "apps/zen_demo/*_client/lib/*", "client/zen_ui_*/lib/*"],
+      "exempt": ["*.test.ts", "*.test.tsx", "*.generated.ts", "client/zen_ui_store/*", "client/zen_ui_lock/*"]
+    },
+    {
+      "agent": "docs-pass",
+      "why": "bring the documents in line with the change, after the review is settled (about 2 minutes)",
+      "required": true,
+      "paths": ["*"],
+      "exempt": ["*.md", "docs/*", "*LICENSE", "*.lock", "*pnpm-lock.yaml", "*.png", "*.svg", "*.ico",
+                 "*/generated/*", "*.generated.ts", "*.pb.dart", "*.pbjson.dart", "*.pbenum.dart"]
+    }
+  ]
+}

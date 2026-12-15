@@ -299,6 +299,7 @@ retry problem.
 | `skills/run-demo` | boot the stack locally |
 | `skills/use-zen-ui` | build screens from `zen_ui_widgets` controls, not raw Material |
 | `skills/deploy` | Cloud Run deploy; who runs it, and the one-time-resource rule |
+| `skills/finish-pr` | merge when green, pull `main`, clean up only what the work created, archive |
 | `skills/long-job` | how to wait on a slow command, with this repo's measured durations |
 | `agents/visual-verify` | drive a change in a real browser; returns pass/fail + screenshots |
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |

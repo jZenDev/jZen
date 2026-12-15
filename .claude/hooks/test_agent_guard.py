@@ -17,15 +17,12 @@ def result(ident, text, error=False):
 def note(ident, status="completed"):
     return {"type":"queue-operation","operation":"enqueue",
             "content":f"<task-notification>\n<tool-use-id>{ident}</tool-use-id>\n<status>{status}</status>"}
-def background(agent, ident, brief="review", done=True):
+def background(agent, ident, brief="Review fix/code", done=True):
     events = [use("Agent", ident, subagent_type=agent, description="d", prompt=brief),
               result(ident, "Async agent launched successfully.")]
     return events + ([note(ident)] if done else [])
-def both(prefix="a", brief="review"):
+def both(prefix="a", brief="Review fix/code"):
     return background("jzen-reviewer", prefix+"1", brief) + background("docs-pass", prefix+"2", brief)
-def opened_pr(ident="p1"):
-    return [use("Bash", ident, command="gh pr create --fill"), result(ident, "https://github.com/o/r/pull/9")]
-
 def run(root, cmd, events, cwd=None, tool="Bash"):
     tp = os.path.join(root, ".git", "t.jsonl")
     with open(tp,"w") as f:
@@ -69,24 +66,23 @@ with tempfile.TemporaryDirectory() as root:
     print("what counts as a run")
     rc,err = run(root, CREATE, background("jzen-reviewer","a1",done=False)+background("docs-pass","a2"))
     check("launched but not finished does not count", rc==2 and "jzen-reviewer" in err)
-    rc,err = run(root, CREATE, [use("Agent","a1",subagent_type="jzen-reviewer",prompt="x"),
+    rc,err = run(root, CREATE, [use("Agent","a1",subagent_type="jzen-reviewer",prompt="fix/code"),
                                 result("a1","Agent type 'jzen-reviewer' not found",True)]+background("docs-pass","a2"))
     check("a failed launch does not count", rc==2 and "jzen-reviewer" in err)
-    rc,err = run(root, CREATE, [use("Agent","a1",subagent_type="jzen-reviewer",prompt="x"),
+    rc,err = run(root, CREATE, [use("Agent","a1",subagent_type="jzen-reviewer",prompt="fix/code"),
                                 result("a1","approve")]+background("docs-pass","a2"))
     check("a foreground run counts", rc==0, err[:200])
     rc,err = run(root, CREATE, background("jzen-reviewer","a1",done=False)+[note("a1","failed")]+background("docs-pass","a2"))
     check("a run that ended in failure does not count", rc==2)
 
-    print("several PRs in one session")
-    rc,err = run(root, CREATE, both()+opened_pr())
-    check("runs spent on the previous PR do not count", rc==2, err[:200])
-    rc,err = run(root, CREATE, both(brief="Review fix/code")+opened_pr())
-    check("unless their brief names this branch", rc==0, err[:200])
-    rc,err = run(root, CREATE, opened_pr()+both())
-    check("runs after the previous PR count", rc==0, err[:200])
-    rc,err = run(root, CREATE, both()+[use("Bash","p1",command=CREATE), result("p1","Blocked by the agent guard",True)])
-    check("a blocked attempt is not a PR", rc==0, err[:200])
+    print("a run belongs to the branch its brief names")
+    for brief in ("review PR 300 on branch fix/other", "review the current branch",
+                  "review fix/code-style", "review old-fix/code", "review fix/code/two"):
+        rc,err = run(root, CREATE, both(brief=brief))
+        check(f"{brief!r} does not count", rc==2, err[:200])
+    for brief in ("range origin/main...fix/code", "branch `fix/code`.", "origin/fix/code, issue #3"):
+        rc,err = run(root, CREATE, both(brief=brief))
+        check(f"{brief!r} counts", rc==0, err[:200])
 
     print("which files call for it")
     g("checkout","-q","docs/only")
@@ -96,28 +92,48 @@ with tempfile.TemporaryDirectory() as root:
     check("--head decides the branch", rc==2 and "`fix/code`" in err, err[:200])
     rc,err = run(root, "gh pr create --head=fix/code --fill", [])
     check("--head= too", rc==2)
+    g("update-ref","refs/remotes/origin/fix/pushed","fix/code")
+    rc,err = run(root, "gh pr create --head fix/pushed", [])
+    check("a head that exists only on the remote is compared there", rc==2 and "jzen-reviewer" in err, err[:200])
+    rc,err = run(root, "gh pr create --head fix/nowhere", [])
+    check("an unknown head blocks instead of passing", rc==2 and "git fetch" in err, err[:200])
     g("checkout","-q","feature/admin")
     rc,err = run(root, CREATE, [])
     check("an admin page also suggests the browser check", rc==2 and "visual-verify" in err, err[:300])
-    rc,err = run(root, CREATE, both())
+    rc,err = run(root, CREATE, both(brief="feature/admin"))
     check("which never blocks by itself", rc==0, err[:200])
 
     print("the escape hatch")
     rc,_ = run(root, 'SKIP_AGENTS="dependency bump only" gh pr create --fill', [])
     check("a stated reason passes", rc==0)
-    for bad in ("SKIP_AGENTS=1", 'SKIP_AGENTS=""'):
+    rc,_ = run(root, 'SKIP_AGENTS="dependency bump only" GH_TOKEN="$(gh auth token)" gh pr create --fill', [])
+    check("with another assignment in between", rc==0)
+    for bad in ("SKIP_AGENTS=1", 'SKIP_AGENTS=""', 'SKIP_AGENTS="<reason>"', "SKIP_AGENTS='a real reason'; "):
         rc,_ = run(root, f"{bad} {CREATE}", [])
-        check(f"{bad} is not a reason", rc==2)
+        check(f"{bad} does not skip", rc==2)
+    for text in ('--body "Adds the SKIP_AGENTS=<reason> prefix"', "--title 'SKIP_AGENTS=dependency-bump'"):
+        rc,_ = run(root, f"gh pr create {text}", [])
+        check(f"a mention in {text.split()[0]} does not skip", rc==2)
 
     print("finding the command")
-    rc,_ = run(root, 'export GH_TOKEN="$(gh auth token)"; git push -u origin x && gh pr create --title "a b"', [])
-    check("inside a compound command", rc==2)
-    for cmd in ("gh pr view 3", 'echo "gh pr create"', "cat > b.md <<'EOF'\ngh pr create\nEOF", "gh pr create --help"):
+    for cmd in ('export GH_TOKEN="$(gh auth token)"; git push -u origin x && gh pr create --title "a b"',
+                'git commit -m "Don\'t skip" && gh pr create --title "It\'s done"',
+                'URL="$(gh pr create --fill)"', "gh pr new --fill", "gh -R o/r pr create --fill",
+                "gh pr \\\n  create --fill", "if true; then gh pr create --fill; fi",
+                "gh pr create --body \"$(cat <<'EOF'\nIt's here\nEOF\n)\""):
+        rc,_ = run(root, cmd, [])
+        check(f"sees {cmd!r}", rc==2)
+    for cmd in ("gh pr view 3", 'echo "gh pr create"', "cat > b.md <<'EOF'\ngh pr create\nEOF", "gh pr create --help",
+                'git commit -m "Block \\"gh pr create\\" early"', "ls # then gh pr create", "rg 'gh pr create' ."):
         rc,err = run(root, cmd, [])
-        check(f"ignores {cmd.splitlines()[0]!r}", rc==0, err[:120])
+        check(f"ignores {cmd!r}", rc==0, err[:120])
     with tempfile.TemporaryDirectory() as elsewhere:
         rc,_ = run(root, f"cd {root} && {CREATE}", [], cwd=elsewhere)
         check("follows a cd to the repository", rc==2)
+        rc,_ = run(root, f'W={root}; cd "$W" && {CREATE}', [], cwd=elsewhere)
+        check("follows a cd through a variable", rc==2)
+        rc,err = run(root, f'cd "$(mktemp -d)" && {CREATE}', [], cwd=root)
+        check("says so when it cannot follow the cd", rc==2 and "literal path" in err, err[:200])
         rc,_ = run(root, CREATE, [], cwd=elsewhere)
         check("ignores a directory that is not a repository", rc==0)
 

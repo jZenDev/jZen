@@ -322,10 +322,11 @@ Put the branch name, the range and the issue number in each brief. Neither `jzen
 `docs-pass` commits, pushes or writes to GitHub: that stays with the main session.
 
 `.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each agent
-the changed files call for has a finished run for that branch. `.claude/hooks/agent-map.json` says
-which files call for which agent; add a rule there for every new agent that a PR should summon. A
-docs-only branch passes. For a dependency bump, a change already reviewed in another session, or a
-user who said no, prefix the command with `SKIP_AGENTS="<reason>"` and tell the user.
+the changed files call for has a finished run whose brief names that branch.
+`.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every
+new agent that a PR should summon. A docs-only branch passes. For a dependency bump, a change
+already reviewed in another session, or a user who said no, put `SKIP_AGENTS="<reason>"` directly
+before `gh` and tell the user.
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,

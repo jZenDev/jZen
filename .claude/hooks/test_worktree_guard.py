@@ -71,6 +71,11 @@ with tempfile.TemporaryDirectory() as root:
     rc,err = run(root, 'git commit -m "x"', [edit(os.path.join(root,"mine.txt"))])
     check("and a file neither of them wrote still blocks",
           rc==2 and "theirs.txt" in err and "gen.txt" not in err, err[:200])
+    with open(os.path.join(sub,"agent-1.jsonl"),"a") as f:
+        f.write(json.dumps(bash("cd /scratch/review && echo broken > theirs.txt"))+"\n")
+    rc,err = run(root, 'git commit -m "x"', [edit(os.path.join(root,"mine.txt"))])
+    check("a subagent's relative write elsewhere does not claim the user's file",
+          rc==2 and "theirs.txt" in err, err[:200])
 
     print("branch switch under foreign changes")
     subprocess.run(["git","restore","--staged","."],**q)

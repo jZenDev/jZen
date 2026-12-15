@@ -40,7 +40,11 @@ that already has changes you were not told about; report it instead.
    | A rule others must follow | `docs/architecture/STANDARDS.md`, and `CLAUDE.md` if an agent needs it |
    | A step's status | `docs/architecture/ROADMAP.md` |
    | A task, gate or script | `CLAUDE.md` command table, root `README.md`, `scripts/README.md` |
+   | A path, command or rule an agent follows | `.claude/skills/`, `.claude/agents/` |
    | A decision that changes an earlier one | a new ADR |
+
+   One fact is often stated in several files, so finish the search before the first edit. Look for
+   "not yet", "still open" and "not verified" too: a change can make those false.
 
    `AGENTS.md` is the Codex counterpart of `CLAUDE.md`. When you change a shared rule in one,
    make the same change in the other, but keep their deliberate differences.

@@ -15,16 +15,15 @@ now, without asking the user to name or approve it.
 What counts as a run:
 
   * it finished -- a background agent that was only launched does not count;
-  * it belongs to this branch -- it started after the previous PR this session
-    opened, or its brief names the branch. A session that opens several PRs
-    therefore owes a run for each.
+  * it belongs to this branch -- its brief names it. A review of some other
+    branch or PR, in the same session, says nothing about this one.
 
 A rule with `"required": false` never blocks by itself. It is mentioned when
 something else does.
 
 Escape hatch, for a dependency bump, a change already reviewed elsewhere, or a
-user who said no: prefix the command with SKIP_AGENTS="<reason>". The reason
-must be words, so that the skip can be read later.
+user who said no: SKIP_AGENTS="<reason>" directly before `gh`. The reason must be
+words, so that the skip can be read later.
 """
 
 from __future__ import annotations
@@ -33,15 +32,15 @@ import fnmatch
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
 BASE = "origin/main"
-PR_CREATE = re.compile(r"\bgh\s+pr\s+create\b")
-PR_URL = re.compile(r"/pull/\d+")
-SKIP = re.compile(r"""\bSKIP_AGENTS=(?:"([^"]*)"|'([^']*)'|(\S*))""")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.S)
+VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+# Words that may stand before the command they run.
+PREFIXES = {"env", "sudo", "nohup", "time", "command", "exec", "if", "then", "else", "do", "!", "{"}
 MIN_REASON = 8
 
 
@@ -59,46 +58,139 @@ def strip_heredocs(cmd: str) -> str:
     return "\n".join(out)
 
 
-def creates_pr(cmd: str) -> bool:
-    text = strip_heredocs(cmd)
-    text = re.sub(r"'[^']*'", " ", text)
-    text = re.sub(r'"[^"]*"', " ", text)
-    return bool(PR_CREATE.search(text)) and not re.search(r"\s--help\b", text)
+def lex(text: str, out: list[list[str]], i: int = 0, nested: bool = False) -> int:
+    """Split shell text into simple commands, each a list of unquoted words.
+
+    Only as much shell as telling an invocation from a mention takes: quotes,
+    escapes, comments, separators, and `$(...)`, whose contents run and so are
+    commands of their own. Returns the index after the part it read.
+    """
+    words: list[str] = []
+    word: str | None = None
+
+    def end_word() -> None:
+        nonlocal word
+        if word is not None:
+            words.append(word)
+        word = None
+
+    def end_command() -> None:
+        nonlocal words
+        end_word()
+        if words:
+            out.append(words)
+        words = []
+
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            if text[i + 1:i + 2] != "\n":              # an escaped newline joins the lines
+                word = (word or "") + text[i + 1:i + 2]
+            i += 2
+        elif c == "'":
+            j = text.find("'", i + 1)
+            j = n if j < 0 else j
+            word = (word or "") + text[i + 1:j]
+            i = j + 1
+        elif c == '"':
+            word, i = word or "", i + 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\":
+                    word += text[i + 1:i + 2]
+                    i += 2
+                elif text.startswith("$(", i):
+                    i = lex(text, out, i + 2, True)
+                    word += "$(...)"
+                else:
+                    word += text[i]
+                    i += 1
+            i += 1
+        elif text.startswith("$(", i):
+            i = lex(text, out, i + 2, True)
+            word = (word or "") + "$(...)"
+        elif c == "#" and word is None:
+            while i < n and text[i] != "\n":
+                i += 1
+        elif c in " \t":
+            end_word()
+            i += 1
+        elif c == ")" and nested:
+            end_command()
+            return i + 1
+        elif c in ";|&\n()`":
+            end_command()
+            i += 1
+        else:
+            word = (word or "") + c
+            i += 1
+    end_command()
+    return i
 
 
-def skip_reason(cmd: str) -> str | None:
+def find_create(cmd: str, cwd: str) -> dict | None:
+    """The first `gh pr create` the command runs: its arguments, environment and directory.
+
+    `cwd` is None when a `cd` before it cannot be followed.
+    """
+    commands: list[list[str]] = []
+    lex(strip_heredocs(cmd), commands)
+    variables = dict(os.environ)
+    where: str | None = cwd
+
+    def expand(s: str) -> str:
+        return VARIABLE.sub(lambda m: variables.get(m.group(1) or m.group(2), m.group(0)), s)
+
+    for words in commands:
+        env: dict[str, str] = {}
+        i = 0
+        while i < len(words):
+            m = ASSIGNMENT.fullmatch(words[i])
+            if m:
+                env[m.group(1)] = m.group(2)
+            elif words[i] not in PREFIXES:
+                break
+            i += 1
+        rest = words[i:]
+        if not rest or rest[0] == "export":
+            exported = (ASSIGNMENT.fullmatch(w) for w in rest[1:])
+            env.update({m.group(1): m.group(2) for m in exported if m})
+            variables.update({k: expand(v) for k, v in env.items()})
+            continue
+        if rest[0] == "cd":
+            target = os.path.expanduser(expand(rest[1])) if len(rest) > 1 else os.path.expanduser("~")
+            path = os.path.join(where, target) if where or os.path.isabs(target) else ""
+            where = path if path and os.path.isdir(path) else None
+            continue
+        if os.path.basename(rest[0]) != "gh":
+            continue
+        j, positional = 1, []
+        while j < len(rest) and len(positional) < 2:
+            if rest[j] in ("-R", "--repo"):
+                j += 1
+            elif not rest[j].startswith("-"):
+                positional.append(rest[j])
+            j += 1
+        if positional[:1] == ["pr"] and positional[1:] in (["create"], ["new"]):
+            args = rest[j:]
+            if "--help" not in args and "-h" not in args:
+                return {"args": args, "env": env, "cwd": where}
+    return None
+
+
+def skip_reason(env: dict[str, str]) -> str | None:
     """The stated reason, or None when there is no skip or it says nothing."""
-    m = SKIP.search(strip_heredocs(cmd))
-    if not m:
-        return None
-    reason = next((g for g in m.groups() if g is not None), "").strip()
-    return reason if len(reason) >= MIN_REASON else None
+    reason = env.get("SKIP_AGENTS", "").strip()
+    return reason if len(reason) >= MIN_REASON and not reason.startswith("<") else None
 
 
-def working_dir(cmd: str, cwd: str) -> str:
-    """Where `gh` will run: the last `cd` before it, else the session's cwd."""
-    text = strip_heredocs(cmd)
-    m = PR_CREATE.search(text)
-    for c in re.finditer(r"""\bcd\s+("[^"]+"|'[^']+'|[^\s;&|]+)""", text[:m.start()] if m else ""):
-        path = os.path.join(cwd, os.path.expanduser(c.group(1).strip("\"'")))
-        if os.path.isdir(path):
-            cwd = path
-    return cwd
-
-
-def option(cmd: str, *names: str) -> str | None:
-    text = strip_heredocs(cmd)
-    m = PR_CREATE.search(text)
-    try:
-        toks = shlex.split(text[m.end():]) if m else []
-    except ValueError:
-        return None
-    for i, tok in enumerate(toks):
-        if tok in names and i + 1 < len(toks):
-            return toks[i + 1]
+def option(args: list[str], *names: str) -> str | None:
+    for i, arg in enumerate(args):
+        if arg in names and i + 1 < len(args):
+            return args[i + 1]
         for n in names:
-            if n.startswith("--") and tok.startswith(n + "="):
-                return tok[len(n) + 1:]
+            if n.startswith("--") and arg.startswith(n + "="):
+                return arg[len(n) + 1:]
     return None
 
 
@@ -142,10 +234,16 @@ def text_of(content) -> str:
     return ""
 
 
+def names_branch(brief: str, branch: str) -> bool:
+    """Whether the brief names this branch, and not one whose name merely contains it."""
+    return bool(re.search(r"(?:(?<![\w/-])|(?<=origin/)|(?<=refs/heads/))" + re.escape(branch)
+                          + r"(?![\w/-]|\.\w)", brief))
+
+
 def finished_runs(transcript: str, branch: str) -> set[str]:
-    """Agents with a finished run that belongs to this branch."""
-    runs: dict[str, dict] = {}      # tool_use id -> {agent, brief, done}
-    creating: set[str] = set()      # ids of Bash calls that create a PR
+    """Agents with a finished run whose brief names this branch."""
+    runs: dict[str, str] = {}       # tool_use id -> agent
+    done: set[str] = set()
     try:
         fh = open(transcript, encoding="utf-8", errors="replace")
     except OSError:
@@ -153,8 +251,8 @@ def finished_runs(transcript: str, branch: str) -> set[str]:
     with fh:
         for line in fh:
             # Transcripts reach tens of megabytes; parse only lines that can matter.
-            if not ('"Agent"' in line or "tool-use-id" in line or "pr create" in line
-                    or '"tool_result"' in line):
+            if not ('"Agent"' in line or '"Task"' in line or "tool-use-id" in line
+                    or (runs and '"tool_result"' in line)):
                 continue
             try:
                 e = json.loads(line)
@@ -164,37 +262,29 @@ def finished_runs(transcript: str, branch: str) -> set[str]:
             message = e.get("message")
             content = message.get("content") if isinstance(message, dict) else None
 
-            if kind == "assistant" and isinstance(content, list):
-                for b in content:
-                    if not isinstance(b, dict) or b.get("type") != "tool_use":
-                        continue
+            for b in content if isinstance(content, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if kind == "assistant" and b.get("type") == "tool_use" \
+                        and b.get("name") in ("Agent", "Task"):
                     inp = b.get("input") or {}
-                    if b.get("name") in ("Agent", "Task"):
-                        runs.setdefault(b.get("id"), {
-                            "agent": inp.get("subagent_type"), "done": False,
-                            "brief": f"{inp.get('description')} {inp.get('prompt')}"})
-                    elif b.get("name") == "Bash" and creates_pr(inp.get("command") or ""):
-                        creating.add(b.get("id"))
-                continue
+                    if names_branch(f"{inp.get('description')} {inp.get('prompt')}", branch):
+                        runs[b.get("id")] = inp.get("subagent_type")
+                elif kind == "user" and b.get("type") == "tool_result" \
+                        and b.get("tool_use_id") in runs and not b.get("is_error") \
+                        and not text_of(b.get("content")).startswith("Async agent launched"):
+                    done.add(b["tool_use_id"])           # a foreground run returns its report
 
-            if kind == "user" and isinstance(content, list):
-                for b in content:
-                    if not isinstance(b, dict) or b.get("type") != "tool_result":
-                        continue
-                    ident, body = b.get("tool_use_id"), text_of(b.get("content"))
-                    if ident in creating and not b.get("is_error") and PR_URL.search(body):
-                        # A PR went out. Earlier runs served it, unless the brief names this branch.
-                        runs = {i: r for i, r in runs.items() if branch and branch in r["brief"]}
-                    if ident in runs and not b.get("is_error") \
-                            and not body.startswith("Async agent launched"):
-                        runs[ident]["done"] = True       # a foreground run returns its report
-
-            if kind in ("queue-operation", "attachment", "user") and "tool-use-id" in line \
+            if kind in ("queue-operation", "attachment", "user") \
                     and "<status>completed</status>" in line:
-                for ident in re.findall(r"<tool-use-id>([^<]+)</tool-use-id>", line):
-                    if ident in runs:
-                        runs[ident]["done"] = True
-    return {r["agent"] for r in runs.values() if r["done"]}
+                done.update(i for i in re.findall(r"<tool-use-id>([^<]+)</tool-use-id>", line)
+                            if i in runs)
+    return {runs[i] for i in done}
+
+
+def block(message: str) -> int:
+    print(f"Blocked by the agent guard (.claude/hooks/agent_guard.py).\n\n{message}", file=sys.stderr)
+    return 2
 
 
 def main() -> int:
@@ -204,11 +294,15 @@ def main() -> int:
         return 0
     if payload.get("tool_name") != "Bash":
         return 0
-    cmd = (payload.get("tool_input") or {}).get("command") or ""
-    if not creates_pr(cmd) or skip_reason(cmd):
+    create = find_create((payload.get("tool_input") or {}).get("command") or "",
+                         payload.get("cwd") or os.getcwd())
+    if create is None or skip_reason(create["env"]):
         return 0
 
-    cwd = working_dir(cmd, payload.get("cwd") or os.getcwd())
+    cwd = create["cwd"]
+    if cwd is None:
+        return block("It cannot follow the `cd` before `gh pr create`, so it cannot tell which branch\n"
+                     "the PR is for. Use a literal path to a directory that already exists.")
     root = git(["rev-parse", "--show-toplevel"], cwd)
     if not root:
         return 0
@@ -216,15 +310,14 @@ def main() -> int:
     if not rules:
         return 0
 
-    head = option(cmd, "--head", "-H")
+    head = option(create["args"], "--head", "-H")
     branch = (head or git(["rev-parse", "--abbrev-ref", "HEAD"], cwd) or "").split(":")[-1]
-    tip = branch if head and git(["rev-parse", "--verify", "-q", branch], cwd) else "HEAD"
-    diff = git(["diff", "--name-only", f"{BASE}...{tip}"], cwd)
+    tips = [branch, f"origin/{branch}"] if head else ["HEAD"]
+    tip = next((t for t in tips if git(["rev-parse", "--verify", "-q", t + "^{commit}"], cwd)), None)
+    diff = git(["diff", "--name-only", f"{BASE}...{tip}"], cwd) if tip else None
     if diff is None:
-        print(f"Blocked by the agent guard (.claude/hooks/agent_guard.py): cannot compare "
-              f"`{tip}` with `{BASE}`, so it cannot tell which checks this PR needs. "
-              f"Run `git fetch origin` and try again.", file=sys.stderr)
-        return 2
+        return block(f"It cannot compare `{branch}` with `{BASE}`, so it cannot tell which checks this PR\n"
+                     f"needs. Run `git fetch origin` and try again.")
 
     wanted = due(rules, [f for f in diff.splitlines() if f])
     ran = finished_runs(payload.get("transcript_path") or "", branch)
@@ -238,19 +331,15 @@ def main() -> int:
 
     advised = [r for r in missing if not r.get("required", True)]
     also = f"\nAlso worth running for these files:\n{show(advised)}\n" if advised else ""
-    print(
-        f"Blocked by the agent guard (.claude/hooks/agent_guard.py).\n\n"
-        f"`{branch}` has no finished run of:\n{show(required)}\n{also}\n"
+    return block(
+        f"No finished run names `{branch}` in its brief for:\n{show(required)}\n{also}\n"
         f"Run them now, in this order, with the Agent tool. Do not ask the user to name or\n"
         f"approve them; say in one plain sentence what is being checked and about how long it\n"
-        f"takes. Put the branch name `{branch}`, the range `{BASE}...{branch}` and the issue\n"
-        f"number in each brief. Wait for each report, fix what it marks must-fix, commit, then\n"
-        f"re-issue this command.\n\n"
+        f"takes. Each brief must name the branch `{branch}`, or the run does not count; add the\n"
+        f"range `{BASE}...{branch}` and the issue number. Wait for each report, fix what it marks\n"
+        f"must-fix, commit, then re-issue this command.\n\n"
         f"Only for a dependency bump, a change already reviewed elsewhere, or a user who said no:\n"
-        f"prefix the command with SKIP_AGENTS=\"<reason>\" and tell the user it was skipped.",
-        file=sys.stderr,
-    )
-    return 2
+        f"put SKIP_AGENTS=\"<reason>\" directly before `gh` and tell the user it was skipped.")
 
 
 if __name__ == "__main__":

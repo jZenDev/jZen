@@ -326,7 +326,8 @@ Put the branch name, the range and the issue number in each brief. Neither `jzen
 required agent the changed files call for has a finished run whose brief names that branch. An
 agent the map marks `"required": false` (`visual-verify`) is only mentioned in the refusal.
 A finished run stops counting once more than `recheck_lines` changed lines (30, in `agent-map.json`)
-were committed after it started: fixes of its findings pass, new work is looked at again. Commit
+were committed after it started: fixes of its findings pass, new work is looked at again. A new or
+changed binary file always counts as new work. Commit
 before you start an agent, because only commits are recorded, and send the same agent back with
 `SendMessage` when it is due again.
 `.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every

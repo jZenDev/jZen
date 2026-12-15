@@ -57,7 +57,7 @@ jobs:
       # cache keyed on maven-wrapper.properties — which holds the version, the URL AND the
       # distributionSha256Sum, so a new pin is a new key. The checksum is still verified by the wrapper
       # on every download: only an archive that passed it is ever unpacked into the directory this
-      # caches, and a cold cache takes the unchanged download path (retried once by `zen:deps:server`).
+      # caches, and a cold cache takes the unchanged download path (retried once by `mvnw:warm`).
       - name: Maven wrapper cache
         id: mvnw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -86,7 +86,7 @@ jobs:
           echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }} | Maven repository cache hit: ${{ steps.m2-cache.outputs.cache-hit == 'true' }}"
 
       - name: Flutter 3.50.0 (brings Dart)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.50.0"
           channel: stable
@@ -197,7 +197,7 @@ jobs:
           distribution: temurin
           java-version: "25"
       - name: Flutter 3.50.0
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.50.0"
           channel: stable
@@ -245,7 +245,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Flutter 3.50.0
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.50.0"
           channel: stable
@@ -279,7 +279,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Flutter 3.50.0
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.50.0"
           channel: stable
@@ -374,7 +374,7 @@ jobs:
         run: |
           echo "Maven wrapper cache hit: ${{ steps.mvnw-cache.outputs.cache-hit == 'true' }} | Maven repository cache hit: ${{ steps.m2-cache.outputs.cache-hit == 'true' }}"
       - name: Flutter 3.50.0
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.50.0"
           channel: stable

@@ -8,7 +8,7 @@
   and inherits this parent across directories via <relativePath>. That split is what lets the
   layout express jZen's package boundaries (DECISIONS ADR-001).
 
-  Baseline: Quarkus 3.32.2 on Java 25.
+  Baseline: Quarkus 3.38.2 on Java 25.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

@@ -23,6 +23,7 @@ prefix the command with `ALLOW_FOREIGN=1`.
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -58,7 +59,24 @@ def repo_root(cwd: str) -> str | None:
 
 
 def session_paths(transcript: str, root: str) -> set[str]:
-    """Repo-relative paths this session wrote, recovered from its transcript."""
+    """Paths this session wrote, itself or through a subagent it started.
+
+    A subagent's calls are not in the main transcript. They sit beside it, in
+    `<session>/subagents/*.jsonl`, and the files they name are as much this
+    session's work as its own edits are. A relative path in a subagent's Bash
+    command is left out: agents work in throwaway worktrees, where `x.txt` is
+    not this checkout's `x.txt`, and guessing wrong lets the user's file through.
+    """
+    paths = transcript_paths(transcript, root)
+    if transcript:
+        beside = os.path.join(os.path.splitext(transcript)[0], "subagents")
+        for path in glob.glob(os.path.join(glob.escape(beside), "*.jsonl")):
+            paths |= transcript_paths(path, root, relative_bash=False)
+    return paths
+
+
+def transcript_paths(transcript: str, root: str, relative_bash: bool = True) -> set[str]:
+    """Repo-relative paths written by the tool calls in one transcript."""
     paths: set[str] = set()
     if not transcript or not os.path.exists(transcript):
         return paths
@@ -102,7 +120,9 @@ def session_paths(transcript: str, root: str) -> set[str]:
                     cmd = inp.get("command") or ""
                     for rx in WRITE_FORMS:
                         for m in rx.finditer(cmd):
-                            add(m.group(1).strip("\"'"))
+                            path = m.group(1).strip("\"'")
+                            if relative_bash or os.path.isabs(path):
+                                add(path)
     return paths
 
 

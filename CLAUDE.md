@@ -302,10 +302,36 @@ retry problem.
 | `skills/long-job` | how to wait on a slow command, with this repo's measured durations |
 | `agents/visual-verify` | drive a change in a real browser; returns pass/fail + screenshots |
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |
-| `hooks/` | the guards above, their config, and their tests |
+| `agents/jzen-reviewer` | independent review of a finished change: suites run, new tests proven able to fail; edits nothing |
+| `agents/docs-pass` | bring the documents in line with a change, plus an ADR when a decision was made; edits documents only |
+| `hooks/` | the guards, their config, and their tests |
+
+**The agents run themselves; nobody has to know their names.** Start the right one when its moment
+comes, without asking the user to name or approve it, and say in one plain sentence what is being
+checked and about how long it takes.
+
+| Moment | Agent |
+|---|---|
+| The user asks for a PR and the branch changes code | `jzen-reviewer`; fix its must-fix findings and commit; then `docs-pass` with the reviewer's "Documents" list |
+| The user asks, in any words, to review a change, a branch or a PR | `jzen-reviewer` |
+| The user asks to update the documents or tick an issue's boxes after a change | `docs-pass` |
+| A change can be seen in a browser (admin panel, zen_demo) and is about to be called done | `visual-verify` |
+| A fix or refactor touched working code, and no PR is being opened yet | `regression-guard` |
+
+Put the branch name, the range and the issue number in each brief. Neither `jzen-reviewer` nor
+`docs-pass` commits, pushes or writes to GitHub: that stays with the main session.
+
+`.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each
+required agent the changed files call for has a finished run whose brief names that branch. An
+agent the map marks `"required": false` (`visual-verify`) is only mentioned in the refusal.
+`.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every
+new agent that a PR should summon. A docs-only branch passes. For a dependency bump, a change
+already reviewed in another session, or a user who said no, put `SKIP_AGENTS="<reason>"` directly
+before `gh` and tell the user.
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
-`python3 .claude/hooks/test_skill_guard.py` and `python3 .claude/hooks/test_verify_guard.py`.
+`python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
+`python3 .claude/hooks/test_worktree_guard.py` and `python3 .claude/hooks/test_agent_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —
@@ -351,7 +377,8 @@ own commit, verify afterwards that their files are still modified and still
 theirs.
 
 `.claude/hooks/worktree_guard.py` enforces all of this: it recovers the files
-this session wrote from the transcript, refuses a commit whose index holds
-anything else, and refuses a branch switch under foreign changes. Prefix a
+this session wrote from the transcript, and from those of the subagents it started (a relative path
+in a subagent's shell command is left out, since agents work in throwaway worktrees), refuses a
+commit whose index holds anything else, and refuses a branch switch under foreign changes. Prefix a
 command with `ALLOW_FOREIGN=1` when the foreign files genuinely belong in the
 commit.

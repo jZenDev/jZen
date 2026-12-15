@@ -296,7 +296,12 @@ retry problem.
 | `skills/long-job` | how to wait on a slow command, with this repo's measured durations |
 | `agents/visual-verify` | drive a change in a real browser; returns pass/fail + screenshots |
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |
+| `agents/jzen-reviewer` | independent review of a finished change, before a PR opens; edits nothing |
+| `agents/docs-pass` | bring the documents in line with a reviewed change; edits documents only |
 | `hooks/` | the guards above, their config, and their tests |
+
+Before opening a PR that changes code, run `jzen-reviewer`, fix what it marks must-fix, then run
+`docs-pass`, without waiting for the user to name them. No Codex hook enforces this.
 
 Run the hook tests with `python3 .Codex/hooks/test_git_guard.py`,
 `python3 .Codex/hooks/test_skill_guard.py` and `python3 .Codex/hooks/test_verify_guard.py`.

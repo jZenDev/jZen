@@ -232,16 +232,18 @@ def matches(rel: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(base, p) for p in patterns)
 
 
-def load_rules(root: str) -> list[dict]:
+def load_rules(root: str) -> list[dict] | None:
+    """The rules, [] when the project has no map, None when the map is broken."""
     path = os.path.join(root, ".claude", "hooks", "agent-map.json")
     try:
         with open(path, encoding="utf-8") as fh:
             rules = json.load(fh)["rules"]
     except FileNotFoundError:
         return []
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        print(f"agent-map.json is unreadable ({exc}); no agent will be summoned.", file=sys.stderr)
-        return []
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(rules, list):
+        return None
     return [r for r in rules if isinstance(r, dict) and r.get("agent")]
 
 
@@ -341,6 +343,9 @@ def main() -> int:
     if not root:
         return 0
     rules = load_rules(root)
+    if rules is None:
+        return block("`.claude/hooks/agent-map.json` is unreadable, so it cannot tell which checks this PR\n"
+                     "needs. Fix that file first.")
     if not rules:
         return 0
 

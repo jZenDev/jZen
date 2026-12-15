@@ -151,6 +151,12 @@ with tempfile.TemporaryDirectory() as root:
         check("ignores a directory that is not a repository", rc==0)
 
     print("robustness")
+    amap = os.path.join(root,".claude","hooks","agent-map.json")
+    for broken in ("{not json", '{"rules": 3}', "{}"):
+        with open(amap,"w") as f: f.write(broken)
+        rc,err = run(root, CREATE, [])
+        check(f"a broken map {broken!r} blocks instead of passing", rc==2 and "agent-map.json" in err, err[-200:])
+    shutil.copy(os.path.join(HERE,"agent-map.json"), amap)
     g("update-ref","-d","refs/remotes/origin/main")
     rc,err = run(root, CREATE, [])
     check("says so when it cannot compare, instead of passing", rc==2 and "git fetch" in err, err[:200])

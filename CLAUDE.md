@@ -304,7 +304,7 @@ retry problem.
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |
 | `agents/jzen-reviewer` | independent review of a finished change: suites run, new tests proven able to fail; edits nothing |
 | `agents/docs-pass` | bring the documents in line with a change, plus an ADR when a decision was made; edits documents only |
-| `hooks/` | the guards above, their config, and their tests |
+| `hooks/` | the guards, their config, and their tests |
 
 **The agents run themselves; nobody has to know their names.** Start the right one when its moment
 comes, without asking the user to name or approve it, and say in one plain sentence what is being
@@ -321,8 +321,9 @@ checked and about how long it takes.
 Put the branch name, the range and the issue number in each brief. Neither `jzen-reviewer` nor
 `docs-pass` commits, pushes or writes to GitHub: that stays with the main session.
 
-`.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each agent
-the changed files call for has a finished run whose brief names that branch.
+`.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each
+required agent the changed files call for has a finished run whose brief names that branch. An
+agent the map marks `"required": false` (`visual-verify`) is only mentioned in the refusal.
 `.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every
 new agent that a PR should summon. A docs-only branch passes. For a dependency bump, a change
 already reviewed in another session, or a user who said no, put `SKIP_AGENTS="<reason>"` directly
@@ -376,7 +377,8 @@ own commit, verify afterwards that their files are still modified and still
 theirs.
 
 `.claude/hooks/worktree_guard.py` enforces all of this: it recovers the files
-this session wrote from the transcript, refuses a commit whose index holds
-anything else, and refuses a branch switch under foreign changes. Prefix a
+this session wrote from the transcript, and from those of the subagents it started (a relative path
+in a subagent's shell command is left out, since agents work in throwaway worktrees), refuses a
+commit whose index holds anything else, and refuses a branch switch under foreign changes. Prefix a
 command with `ALLOW_FOREIGN=1` when the foreign files genuinely belong in the
 commit.

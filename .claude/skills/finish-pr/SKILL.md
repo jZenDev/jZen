@@ -25,7 +25,24 @@ meant, ask.
 
    Never use `--admin` or skip a failing check. If a permission check refuses the merge, hand it
    to the user instead of trying another way in.
-5. A red check is read before it is rerun. A refused download or a missing runner is worth one
+5. **`macos-runner` may be missing, when both of these hold.** The user agreed to this rule; it is
+   not a precedent for another check.
+   - It never ran. It is still queued, or GitHub found no machine for it: its job has no steps
+     (`gh api repos/{owner}/{repo}/actions/jobs/<job id> --jq '.steps | length'` prints `0`). A job
+     that started and failed is a red check like any other, and one that is running is waited for.
+   - The PR cannot change its result. It builds the Apple runners and runs the Swift tests, so every
+     changed file must be outside `client/`, the app clients and the build itself. This must print
+     `unaffected`:
+
+     ```sh
+     files=$(gh pr diff <n> --name-only) && [ -n "$files" ] && ! printf '%s\n' "$files" |
+       grep -vqE '\.md$|^(docs|server|admin|\.claude|\.codex|\.agents)/|^apps/[^/]+/[^/]+_(server|admin)/' &&
+       echo unaffected
+     ```
+
+   Every other check must still be green. Tell the user that the PR was merged without macOS. The
+   same job runs again on `main`: read its result when you next look, and report a red one.
+6. A red check is read before it is rerun. A refused download or a missing runner is worth one
    rerun of the failed jobs; a failing test is not.
 
 Do not poll for the merge. End the turn and say what is left. At the start of the next turn, whatever it

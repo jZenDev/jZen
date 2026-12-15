@@ -325,14 +325,23 @@ Put the branch name, the range and the issue number in each brief. Neither `jzen
 `.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each
 required agent the changed files call for has a finished run whose brief names that branch. An
 agent the map marks `"required": false` (`visual-verify`) is only mentioned in the refusal.
+A finished run stops counting once more than `recheck_lines` changed lines (30, in `agent-map.json`)
+were committed after it started: fixes of its findings pass, new work is looked at again. Commit
+before you start an agent, because only commits are recorded, and send the same agent back with
+`SendMessage` when it is due again.
 `.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every
 new agent that a PR should summon. A docs-only branch passes. For a dependency bump, a change
 already reviewed in another session, or a user who said no, put `SKIP_AGENTS="<reason>"` directly
 before `gh` and tell the user.
 
+`.claude/hooks/finish_guard.py` remembers the PRs a session opened or merged. Once one has merged, the
+next message says so, and the end of that turn is held once if the branch, its worktree or an
+unpulled `main` is still there. It only reads; the steps are in the `finish-pr` skill.
+
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
-`python3 .claude/hooks/test_worktree_guard.py` and `python3 .claude/hooks/test_agent_guard.py`.
+`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py` and
+`python3 .claude/hooks/test_finish_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —

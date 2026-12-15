@@ -19,18 +19,32 @@ def note(ident, status="completed"):
             "content":f"<task-notification>\n<tool-use-id>{ident}</tool-use-id>\n<status>{status}</status>"}
 def background(agent, ident, brief="Review fix/code", done=True):
     events = [use("Agent", ident, subagent_type=agent, description="d", prompt=brief),
-              result(ident, "Async agent launched successfully.")]
+              result(ident, f"Async agent launched successfully.\nagentId: agent{ident} (internal)")]
     return events + ([note(ident)] if done else [])
 def both(prefix="a", brief="Review fix/code"):
     return background("jzen-reviewer", prefix+"1", brief) + background("docs-pass", prefix+"2", brief)
-def run(root, cmd, events, cwd=None, tool="Bash"):
+def resumed(agent_id, ident, message="look again", done=True):
+    events = [use("SendMessage", ident, to=agent_id, message=message), result(ident, '{"success":true}')]
+    return events + ([note(ident)] if done else [])
+def hook(root, events, tool, inp, cwd=None, ident="b1"):
     tp = os.path.join(root, ".git", "t.jsonl")
     with open(tp,"w") as f:
         for e in events: f.write(json.dumps(e)+"\n")
-    payload = {"hook_event_name":"PreToolUse","tool_name":tool,"cwd":cwd or root,
-               "session_id":"s","transcript_path":tp,"tool_input":{"command":cmd}}
+    payload = {"hook_event_name":"PreToolUse","tool_name":tool,"cwd":cwd or root,"tool_use_id":ident,
+               "session_id":"s","transcript_path":tp,"tool_input":inp}
     p = subprocess.run([sys.executable,GUARD],input=json.dumps(payload),capture_output=True,text=True)
     return p.returncode, p.stderr
+def record(root, events):
+    """What the hook does as each of these agents starts."""
+    for i, e in enumerate(events):
+        for b in (e.get("message") or {}).get("content") or []:
+            if b.get("type") == "tool_use":
+                rc, err = hook(root, events[:i], b["name"], b["input"], ident=b["id"])
+                check("starting an agent is never blocked", rc == 0 and not err, err[:300]) if rc or err else None
+def run(root, cmd, events, cwd=None, recorded=False):
+    """`recorded`: the agents started earlier, so what they saw is already on record."""
+    if not recorded: record(root, events)
+    return hook(root, events, "Bash", {"command": cmd}, cwd)
 
 with tempfile.TemporaryDirectory() as root:
     def g(*a): return subprocess.run(["git",*a],cwd=root,capture_output=True,text=True,check=True)
@@ -83,6 +97,64 @@ with tempfile.TemporaryDirectory() as root:
     for brief in ("range origin/main...fix/code", "branch `fix/code`.", "origin/fix/code, issue #3"):
         rc,err = run(root, CREATE, both(brief=brief))
         check(f"{brief!r} counts", rc==0, err[:200])
+
+    print("code that came after the review")
+    JAVA = "server/zen-core/src/main/java/A.java"
+    def lines(n, tag): return "".join(f"{tag} {i}\n" for i in range(n))
+    def commit(msg): g("add","-A"); g("commit","-qm",msg)
+    def branch_with(name, n):
+        g("checkout","-q","-b",name,"origin/main"); write(JAVA, lines(n, "reviewed")); commit("work")
+        events = both(brief=f"Review {name}"); record(root, events)
+        return events
+    ev = branch_with("fix/more", 40)
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("an unchanged branch passes", rc==0, err[:300])
+    write(JAVA, lines(40,"reviewed")+lines(30,"fix")); commit("fix the findings")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("30 lines of fixes pass", rc==0, err[:300])
+    write("docs/new.md", lines(300,"text")); commit("documents")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("files no agent reviews do not add up", rc==0, err[:300])
+    write("server/B.java", "one more\n"); commit("more")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("the 31st line asks again", rc==2 and "31 changed lines came after" in err, err[:400])
+    rc,err = run(root, CREATE, ev+background("docs-pass","a3","Docs for fix/more"), recorded=True)
+    check("a run without a record does not count", rc==2, err[:300])
+    again = ev+resumed("agenta1","m1")
+    record(root, again[len(ev):]); hook(root, ev, "SendMessage", {"to":"agenta1","message":"look again"}, ident="m1")
+    rc,err = run(root, CREATE, again, recorded=True)
+    check("sending the reviewer back settles the reviewer only",
+          rc==2 and "`docs-pass`" in err and "`jzen-reviewer`" not in err, err[:300])
+    hook(root, again, "SendMessage", {"to":"agenta2","message":"look again"}, ident="m2")
+    rc,err = run(root, CREATE, again+resumed("agenta2","m2",done=False), recorded=True)
+    check("not before it has answered", rc==2 and "`docs-pass`" in err, err[:300])
+    rc,err = run(root, CREATE, again+resumed("agenta2","m2"), recorded=True)
+    check("and passes when both have looked again", rc==0, err[:300])
+    rc,err = hook(root, ev, "SendMessage", {"to":"some-session","message":"fix/more"}, ident="m3")
+    check("a message to another session records nothing", rc==0 and not err
+          and not os.path.exists(os.path.join(root,".git","claude-agent-guard","runs","m3.json")), err)
+
+    ev = branch_with("fix/removal", 40)
+    g("checkout","-q","--detach","origin/main"); write("server/Old.java", lines(50,"old")); commit("old code")
+    g("update-ref","refs/remotes/origin/main","HEAD")
+    g("checkout","-q","fix/removal"); g("merge","-q","--no-edit","origin/main")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("merging main in is not new work", rc==0, err[:300])
+    g("rm","-q","server/Old.java"); g("commit","-qm","remove")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("deleting reviewed-by-nobody code is", rc==2 and "50 changed lines" in err, err[:300])
+    g("reset","-q","--hard","HEAD~2"); g("rebase","-q","origin/main")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("a rebase is not new work", rc==0, err[:300])
+    write("server/Copy.java", lines(40,"reviewed")); commit("copy")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("a copy of reviewed lines is new", rc==2 and "40 changed lines" in err, err[:300])
+    g("reset","-q","--hard","HEAD~1")
+    write("server/odd \u0456.sql", "-- a/looks like a header\n"*31); commit("odd")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("odd names and header-like lines are counted", rc==2 and "31 changed lines" in err, err[:300])
+    g("checkout","-q","--detach","origin/main"); g("reset","-q","--hard","main"); g("update-ref","refs/remotes/origin/main","main")
+    g("checkout","-q","fix/code")
 
     print("which files call for it")
     g("checkout","-q","docs/only")
@@ -152,7 +224,7 @@ with tempfile.TemporaryDirectory() as root:
 
     print("robustness")
     amap = os.path.join(root,".claude","hooks","agent-map.json")
-    for broken in ("{not json", '{"rules": 3}', "{}"):
+    for broken in ("{not json", '{"rules": 3}', "{}", '{"rules": [], "recheck_lines": "x"}'):
         with open(amap,"w") as f: f.write(broken)
         rc,err = run(root, CREATE, [])
         check(f"a broken map {broken!r} blocks instead of passing", rc==2 and "agent-map.json" in err, err[-200:])
@@ -171,7 +243,9 @@ with open(os.path.join(HERE,"agent-map.json")) as f: rules = json.load(f)["rules
 for r in rules:
     check(f"{r['agent']} exists", os.path.exists(os.path.join(repo,".claude","agents",r["agent"]+".md")))
 with open(os.path.join(repo,".claude","settings.json")) as f: settings = f.read()
-check("the hook is wired in settings.json", "hooks/agent_guard.py" in settings)
+wired = [h["matcher"] for h in json.loads(settings)["hooks"]["PreToolUse"]
+         if any("hooks/agent_guard.py" in x["command"] for x in h["hooks"])]
+check("the hook is wired for commands and for agents", {"Bash", "Agent|Task|SendMessage"} <= set(wired), wired)
 
 print()
 if FAILURES:

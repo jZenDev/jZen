@@ -185,6 +185,17 @@ for cmd, want in [("./mvnw test", True), ("./mvnw -B package -DskipTests", True)
     got = any(re.search(rx, cmd) for rx in mvnw)
     check(f"mvnw pattern on {cmd!r}", got == want, got)
 
+with open(os.path.join(HERE, "skill-map.json")) as fh:
+    rules = json.load(fh)["rules"]
+merge = [rx for rule in rules if rule["skill"] == "finish-pr" for rx in rule.get("commands", [])]
+for cmd, want in [("gh pr merge 12 --squash", True), ("GH_TOKEN=x gh  pr merge 12", True),
+                  ("gh pr view 12", False), ("git merge main", False)]:
+    got = any(re.search(rx, cmd) for rx in merge)
+    check(f"finish-pr pattern on {cmd!r}", got == want, got)
+for rule in rules:
+    skill = os.path.join(HERE, "..", "skills", rule["skill"], "SKILL.md")
+    check(f"the map's skill {rule['skill']!r} exists", os.path.exists(skill))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} FAILED: {FAILURES}"); sys.exit(1)

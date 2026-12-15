@@ -14,7 +14,7 @@ assembles these libraries. This split is
 what lets the layout express jZen's package boundaries (see
 [`../docs/architecture/DECISIONS.md`](../docs/architecture/DECISIONS.md) ADR-001).
 
-Baseline: **Quarkus 3.32.2 on Java 25**. The Maven wrapper (`./mvnw`) is committed, so the
+Baseline: **Quarkus 3.38.2 on Java 25**. The Maven wrapper (`./mvnw`) is committed, so the
 build is reproducible without a system Maven. The Java namespace is bare `zen` (ADR-006):
 `groupId zen`, packages `zen.core` / `zen.transport` / `zen.demo`.
 

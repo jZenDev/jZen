@@ -302,7 +302,16 @@ retry problem.
 | `skills/long-job` | how to wait on a slow command, with this repo's measured durations |
 | `agents/visual-verify` | drive a change in a real browser; returns pass/fail + screenshots |
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |
+| `agents/jzen-reviewer` | independent review of a finished change: suites run, new tests proven able to fail; edits nothing |
+| `agents/docs-pass` | bring the documents in line with a change, plus an ADR when a decision was made; edits documents only |
 | `hooks/` | the guards above, their config, and their tests |
+
+**Before opening a PR that changes code**, run `jzen-reviewer` on the branch, fix what it marks
+must-fix, then run `docs-pass`. Give each the range and the issue number; give `docs-pass` the
+reviewer's "Documents" list too. A dependency bump or a docs-only change needs neither. Neither
+agent commits, pushes or writes to GitHub. `worktree_guard.py` reads only the main session's
+transcript, so it calls files `docs-pass` edited foreign: compare the index with the agent's list
+of changed files, then commit with `ALLOW_FOREIGN=1`.
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py` and `python3 .claude/hooks/test_verify_guard.py`.

@@ -1,5 +1,6 @@
 {
-  "//": "Which subagent a PR needs, by the files it changes. Listed in the order they run. See .claude/hooks/agent_guard.py.",
+  "//": "Which subagent a PR needs, by the files it changes. Listed in the order they run. See .claude/hooks/agent_guard.py. An agent is due again when more than recheck_lines changed lines came after its last run.",
+  "recheck_lines": 30,
   "rules": [
     {
       "agent": "jzen-reviewer",

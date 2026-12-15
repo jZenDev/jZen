@@ -51,8 +51,10 @@ VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 # Words that may stand before the command they run.
 PREFIXES = {"env", "sudo", "nohup", "time", "command", "exec", "if", "then", "else", "do", "!", "{"}
 MIN_REASON = 8
+BINARY = "binary "
 RECHECK_LINES = 30              # when agent-map.json does not say
 KEEP_DAYS = 30                  # how long a record of a run outlives it
+FOREGROUND_RESUME = "Resumed agent. Its final report follows"
 HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 # Markers `lex` emits around a subshell or `$(...)`: a `cd` inside does not outlive it.
 OPEN, CLOSE = ["\0("], ["\0)"]
@@ -270,18 +272,30 @@ def due(rules: list[dict], files: list[str]) -> list[dict]:
 
 
 def changed_lines(tip: str, cwd: str) -> dict[str, list[str]] | None:
-    """Every line the branch adds or removes, as short hashes by file."""
-    diff = git(["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0",
+    """Every line the branch adds or removes, as short hashes by file.
+
+    A binary file has no lines to compare, so each version of one is a single entry: BINARY and its
+    hash. `unseen` gives it the weight of a whole new piece of work.
+    """
+    diff = git(["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", "--full-index",
                 "--src-prefix=a/", "--dst-prefix=b/", f"{BASE}...{tip}"], cwd)
     if diff is None:
         return None
     files: dict[str, list[str]] = {}
     path, left = "", 0                  # `left`: lines still to come in this hunk
+    blobs = ""
     for line in diff.split("\n"):
         if left and line[:1] in ("+", "-"):
             left -= 1
             if line[1:].strip():
                 files.setdefault(path, []).append(hashlib.sha1(line.encode("utf-8", "replace")).hexdigest()[:12])
+        elif line.startswith("index "):
+            blobs = line.split(" ")[1]
+        elif line.startswith("Binary files ") and line.endswith(" differ"):
+            # "a/x and b/x"; /dev/null stands for the side that does not exist.
+            old, _, new = line[len("Binary files "):-len(" differ")].rpartition(" and ")
+            path = (old if new == "/dev/null" else new)[2:]
+            files.setdefault(path, []).append(BINARY + blobs)
         elif line.startswith(("--- a/", "+++ b/")):
             path = line[6:].rstrip("\t")
         elif hunk := HUNK.match(line):
@@ -289,15 +303,15 @@ def changed_lines(tip: str, cwd: str) -> dict[str, list[str]] | None:
     return files
 
 
-def unseen(rule: dict, now: dict[str, list[str]], records: list[dict[str, list[str]]]) -> int:
-    """How many changed lines this rule governs that no recorded run saw."""
+def unseen(rule: dict, now: dict[str, list[str]], records: list[dict[str, list[str]]], binary: int) -> int:
+    """How many changed lines this rule governs that no recorded run saw; a binary file counts as `binary`."""
     def lines(files: dict[str, list[str]]) -> Counter:
         return Counter(h for path, hashes in files.items() if governs(rule, path) for h in hashes)
 
     seen: Counter = Counter()
     for record in records:
         seen |= lines(record)
-    return sum((lines(now) - seen).values())
+    return sum(n * (binary if h.startswith(BINARY) else 1) for h, n in (lines(now) - seen).items())
 
 
 def state_dir(cwd: str, *parts: str) -> str | None:
@@ -317,6 +331,16 @@ def save(path: str, data: dict) -> None:
     with open(temporary, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
     os.replace(temporary, path)
+
+
+def prune(folder: str) -> None:
+    """Forget records that outlived their use, and the directories that held them."""
+    for base, _, names in os.walk(folder, topdown=False):
+        for path in (os.path.join(base, n) for n in names):
+            if os.stat(path).st_mtime < time.time() - KEEP_DAYS * 86400:
+                os.unlink(path)
+        if base != folder and not os.listdir(base):
+            os.rmdir(base)
 
 
 def load(path: str) -> dict:
@@ -383,11 +407,15 @@ def agent_runs(transcript: str) -> dict[str, dict]:
                             "brief": f"{first['brief']} {inp.get('message')}"})
                 elif kind == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in runs:
                     run, text = runs[b["tool_use_id"]], text_of(b.get("content"))
-                    if text.startswith("Async agent launched"):
-                        if ident := re.search(r"agentId: (\w+)", text):
-                            launched[ident.group(1)] = b["tool_use_id"]
-                            run["id"] = ident.group(1)
-                    elif not b.get("is_error") and not run["resumed"]:
+                    if b.get("is_error"):
+                        continue
+                    if run["resumed"]:                   # anything else was only delivered or queued
+                        run["done"] = run["done"] or FOREGROUND_RESUME in text
+                        continue
+                    if idents := re.findall(r"agentId: (\w+)", text):
+                        run["id"] = idents[-1]           # in the foreground it follows the report
+                        launched[run["id"]] = b["tool_use_id"]
+                    if not text.startswith("Async agent launched"):
                         run["done"] = True               # a foreground run returns its report
 
             if kind in ("queue-operation", "attachment", "user") \
@@ -426,9 +454,7 @@ def record_run(payload: dict) -> None:
     if not saw:
         return
     save(os.path.join(folder, safe_name(ident) + ".json"), saw)
-    for old in os.scandir(folder):
-        if old.stat().st_mtime < time.time() - KEEP_DAYS * 86400:
-            os.unlink(old.path)
+    prune(folder)
 
 
 def resolve(branch: str, cwd: str) -> str | None:
@@ -513,7 +539,7 @@ def main() -> int:
         elif not any(s is not None for s in seen):
             missing.append((rule, "it ran, but there is no record of the code it saw"))
         else:
-            count = unseen(rule, now, [s for s in seen if s is not None])
+            count = unseen(rule, now, [s for s in seen if s is not None], recheck + 1)
             if count > recheck:
                 missing.append((rule, f"{count} changed lines came after its last run"))
     required = [m for m in missing if m[0].get("required", True)]

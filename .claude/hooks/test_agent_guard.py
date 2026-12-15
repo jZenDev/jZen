@@ -134,6 +134,38 @@ with tempfile.TemporaryDirectory() as root:
     check("a message to another session records nothing", rc==0 and not err
           and not os.path.exists(os.path.join(root,".git","claude-agent-guard","runs","m3.json")), err)
 
+    for start in ("background", "foreground"):
+        for back in ("background", "foreground"):
+            name = f"fix/{start[0]}{back[0]}"
+            g("checkout","-q","-b",name,"origin/main"); write(JAVA, lines(5,"reviewed")); commit("work")
+            ev = []
+            for agent, i in (("jzen-reviewer","1"),("docs-pass","2")):
+                ev += background(agent, "a"+i, f"Review {name}") if start == "background" else [
+                    use("Agent","a"+i,subagent_type=agent,description="d",prompt=f"Review {name}"),
+                    result("a"+i, f"approve; quoting agentId: wrong\nagentId: agenta{i} (use SendMessage with to: 'agenta{i}')")]
+            record(root, ev)
+            write(JAVA, lines(60,"reviewed")); commit("more")
+            rc,_ = run(root, CREATE, ev, recorded=True)
+            for i in ("1","2"):
+                hook(root, ev, "SendMessage", {"to":"agenta"+i,"message":"look again"}, ident="r"+i)
+                ev += resumed("agenta"+i, "r"+i) if back == "background" else [
+                    use("SendMessage","r"+i,to="agenta"+i,message="look again"),
+                    result("r"+i,"Resumed agent. Its final report follows this JSON: approve")]
+            rc2,err = run(root, CREATE, ev, recorded=True)
+            check(f"started in the {start}, sent back in the {back}", (rc, rc2) == (2, 0), (rc, rc2, err[:300]))
+
+    g("checkout","-q","-b","fix/small","origin/main"); write(JAVA, "one\n"); commit("small")
+    rc,err = run(root, CREATE, both(brief="fix/small"), recorded=True)
+    check("a small branch without a record blocks too", rc==2 and "no record" in err, err[:300])
+    ev = both(prefix="j", brief="fix/small"); record(root, ev)
+    with open(os.path.join(root,"server/x.jar"),"wb") as f: f.write(bytes(range(256)))
+    commit("jar")
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("a new binary file is new work", rc==2 and "changed lines came after" in err, err[:300])
+    ev = both(prefix="k", brief="fix/small"); record(root, ev)
+    rc,err = run(root, CREATE, ev, recorded=True)
+    check("until it was looked at", rc==0, err[:300])
+
     ev = branch_with("fix/removal", 40)
     g("checkout","-q","--detach","origin/main"); write("server/Old.java", lines(50,"old")); commit("old code")
     g("update-ref","refs/remotes/origin/main","HEAD")

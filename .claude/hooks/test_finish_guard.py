@@ -29,6 +29,7 @@ class Repo:
         with open(os.path.join(self.bin, "gh"), "w") as f: f.write(GH)
         os.chmod(os.path.join(self.bin, "gh"), 0o755)
         self.git("init", "-q", "-b", "main"); self.git("config", "user.email", "t@t"); self.git("config", "user.name", "t")
+        self.git("remote", "add", "origin", "git@github.com:o/r.git")
         self.commit("base", "a"); self.git("checkout", "-q", "-b", "fix/x"); self.commit("one", "b")
         self.head = self.git("rev-parse", "HEAD")
         self.git("checkout", "-q", "--detach", "main"); self.commit("squashed", "b")
@@ -41,7 +42,7 @@ class Repo:
         with open(os.path.join(self.root, name), "w") as f: f.write(msg)
         self.git("add", name); self.git("commit", "-qm", msg)
     def set(self, state, **more):
-        pull = {"number": 7, "url": URL+"7", "state": state, "headRefName": "fix/x", "headRefOid": self.head,
+        pull = {"number": 7, "url": URL+"7", "state": state, "baseRefName": "main", "headRefName": "fix/x", "headRefOid": self.head,
                 "mergeCommit": {"oid": self.merge} if state == "MERGED" else None, "isCrossRepository": False, **more}
         with open(os.path.join(self.bin, "pulls.json"), "w") as f: json.dump({"7": pull, "current": pull}, f)
     def calls(self):
@@ -131,6 +132,28 @@ def fork(r):
     rc, out, err = r.hook("Stop")
     check("a fork's branch is not confused with ours", "local branch" not in err, err)
 fresh(fork)
+
+def elsewhere(r):
+    r.set("MERGED", url="https://github.com/o/other/pull/7")
+    r.bash("gh pr merge 7 -R o/other"); r.bash("gh pr create -R o/other", "https://github.com/o/other/pull/7")
+    rc, out, err = r.hook("UserPromptSubmit"); rc2, _, err2 = r.hook("Stop")
+    check("a PR of another repository is left alone", not out and rc2 == 0 and not err2, (out, err2))
+fresh(elsewhere)
+
+def stacked(r):
+    r.create(); r.set("MERGED", baseRefName="feature/base"); r.hook("UserPromptSubmit")
+    rc, out, err = r.hook("Stop")
+    check("a PR into another branch says nothing about main", "local `main`" not in err and "fix/x" in err, err)
+fresh(stacked)
+
+def old(r):
+    folder = os.path.join(r.root, ".git", "claude-agent-guard", "pulls")
+    r.create(); r.hook("PostToolUse", session="old", tool_name="Bash", tool_input={"command": "gh pr create"},
+                       tool_response={"stdout": URL+"5"})
+    for name in os.listdir(os.path.join(folder, "old")): os.utime(os.path.join(folder, "old", name), (1, 1))
+    r.create()
+    check("records of long-gone sessions are removed", sorted(os.listdir(folder)) == ["s"], os.listdir(folder))
+fresh(old)
 
 def closed(r):
     r.create(); r.set("CLOSED")

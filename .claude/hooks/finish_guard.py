@@ -25,13 +25,13 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from agent_guard import find_pr_command, git, load, safe_name, save, state_dir, text_of  # noqa: E402
+from agent_guard import find_pr_command, git, load, prune, safe_name, save, state_dir, text_of  # noqa: E402
 
-PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/\d+")
 # Options of `gh pr merge` that take a value, so that the value is not read as the PR.
 MERGE_VALUES = {"-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
                 "--match-head-commit", "-R", "--repo"}
-FIELDS = "number,url,state,headRefName,headRefOid,mergeCommit,isCrossRepository"
+FIELDS = "number,url,state,baseRefName,headRefName,headRefOid,mergeCommit,isCrossRepository"
 MOST_PULLS = 5                  # each one is a call to GitHub
 
 
@@ -72,6 +72,13 @@ def remembered(folder: str) -> list[dict]:
     return sorted(pulls, key=lambda p: int(p["url"].rsplit("/", 1)[1]), reverse=True)[:MOST_PULLS]
 
 
+def ours(url: str, cwd: str) -> bool:
+    """Whether the PR belongs to this repository: another one's branches and main are not here."""
+    hit = PR_URL.match(url)
+    origin = git(["remote", "get-url", "origin"], cwd) or ""
+    return bool(hit and re.search(r"[/:]" + re.escape(hit.group(1)) + r"(\.git)?/?$", origin, re.I))
+
+
 def remember(folder: str, pull: dict) -> None:
     save(os.path.join(folder, safe_name(pull["url"]) + ".json"), pull)
 
@@ -89,7 +96,7 @@ def leftovers(pull: dict, cwd: str) -> list[str]:
     found = []
     branch, head = pull.get("headRefName") or "", pull.get("headRefOid") or ""
     commit = (pull.get("mergeCommit") or {}).get("oid") or ""
-    if commit and git(["merge-base", "--is-ancestor", commit, "refs/heads/main"], cwd) is None:
+    if commit and pull.get("baseRefName") == "main" and git(["merge-base", "--is-ancestor", commit, "refs/heads/main"], cwd) is None:
         found.append(f"local `main` does not have the merge commit {commit[:9]} yet")
     ref = f"refs/heads/{branch}"
     tip = git(["rev-parse", "--verify", "-q", ref], cwd)
@@ -115,11 +122,13 @@ def after_command(payload: dict, cwd: str, folder: str) -> None:
     if found := find_pr_command(cmd, cwd):
         answer = payload.get("tool_response")
         text = answer.get("stdout") or "" if isinstance(answer, dict) else text_of(answer)
-        if urls := PR_URL.findall(text):
-            remember(folder, {"url": urls[-1]})          # its own address is the last thing it prints
+        urls = [m.group(0) for m in PR_URL.finditer(text)]
+        if urls and ours(urls[-1], cwd):                 # its own address is the last thing it prints
+            remember(folder, {"url": urls[-1]})
+            prune(os.path.dirname(folder))
     if found := find_pr_command(cmd, cwd, ("merge",)):
         pull = view(merge_target(found["args"]), found["cwd"] or cwd)
-        if pull:
+        if pull and ours(pull["url"], cwd):
             before = load(os.path.join(folder, safe_name(pull["url"]) + ".json"))
             remember(folder, {**before, **pull})
 

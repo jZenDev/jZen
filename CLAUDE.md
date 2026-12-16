@@ -279,6 +279,16 @@ exempt, and it never fires twice in a row). `skill_guard.py` also matches **comm
 paths — so `long-job` arrives on the first slow build and `deploy` on the first `gcloud`, which
 are skills no file edit could ever have summoned.
 
+**Never print a secret, masked or not.** Whatever a command prints is stored in the transcript and sent
+to the model: a `.env` file, a signing key, a tool's saved login, a container's or the shell's environment, a
+Secret Manager value (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it and redacts
+known values from output. `permissions.deny` is a second layer that holds even if the hook does not load: in
+Claude Code it also refuses listing a `.env` file's key names, testing a key in it and copying it, so ask the user
+for those. Loading it works: `set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a secret anyway? Tell the user at once which one
+and which command showed it, and treat it as a production one until proven otherwise. Local development needs no
+production credential and must not get one: the local Supabase stack and its database are its only logins, and
+the mailer is mocked outside `%prod`.
+
 **Branch names are `<type>/<slug>`** — `feature/`, `fix/`, `docs/`, `security/`, `orchestration/`.
 
 **Deploy commands are prepared, not run.** Produce the exact command and say what it will change;
@@ -341,8 +351,8 @@ unpulled `main` is still there. It only reads; the steps are in the `finish-pr` 
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
-`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py` and
-`python3 .claude/hooks/test_finish_guard.py`.
+`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py`,
+`python3 .claude/hooks/test_finish_guard.py` and `python3 .claude/hooks/test_secret_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —

@@ -20,6 +20,7 @@ By hand, to learn WHERE a secret leaked without showing it:
 
 from __future__ import annotations
 
+import fnmatch
 import glob
 import json
 import os
@@ -102,6 +103,8 @@ def segments(text: str) -> list[list[str]]:
     text = re.sub(r"(?m)^\s*#.*$", "", text)
     # `find . \( -name x \)` and `-exec ... \;`: an escaped one is an argument, not the end of the command
     text = re.sub(r"(?<!\\)\\([();])", "_", text)
+    # the `2` of `2>file` is part of the redirection; `cp x 2 >file` copies to a file named 2
+    text = re.sub(r"(?<![^\s;&|()])\d+(?=[<>])", "", text)
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -118,7 +121,8 @@ def segments(text: str) -> list[list[str]]:
 def strip_prefixes(words: list[str]) -> list[str]:
     """The command proper: without `if`, `env`, `NAME=value` and the like in front of it."""
     i = 0
-    while i < len(words) - 1 and (words[i] in PREFIXES or re.match(r"^\w+=", words[i])):
+    while i < len(words) - 1 and (words[i] in PREFIXES or re.match(r"^\w+=", words[i])) \
+            and not words[i + 1].startswith((">", "&>")):
         i += 1
     return words[i:]
 
@@ -161,22 +165,53 @@ def env_files(cwd: str) -> list[str]:
     return sorted(p for p in found if os.path.isfile(p) and ENV_PATH.fullmatch(p))
 
 
+def search_filters(args: list[str], rg: bool) -> tuple[list[str], list[str], list[str]]:
+    """(globs that restrict the search, globs that leave files out, the other arguments)."""
+    include, exclude, rest = [], [], []
+    words = iter(args)
+    for word in words:
+        flag, eq, value = word.partition("=")
+        if rg and flag in ("-t", "-T", "--type", "--type-not", "--type-add"):
+            if not eq:
+                next(words, "")  # its value is neither a pattern nor a path
+            continue
+        if flag in ("--include", "--exclude", "--exclude-dir", "--glob") or (rg and word == "-g"):
+            value = value if eq else next(words, "")
+            if flag == "--exclude-dir":
+                continue
+            if flag == "--exclude" or value.startswith("!"):
+                exclude.append(value.lstrip("!"))
+            else:
+                include.append(value)
+        else:
+            rest.append(word)
+    return include, exclude, rest
+
+
 def recursive_search_hits_env(words: list[str], cwd: str) -> bool:
     name = os.path.basename(words[0])
-    flags = [w for w in words[1:] if w.startswith("-")]
+    include, exclude, rest = search_filters(words[1:], name == "rg")
+    flags = [w for w in rest if w.startswith("-")]
     short = "".join(f[1:] for f in flags if not f.startswith("--"))
     if name in ("grep", "egrep", "fgrep", "ugrep"):
         if not re.search(r"[rR]", short) and "--recursive" not in flags:
             return False
     elif name == "rg":
-        if "uu" not in short and "--no-ignore" not in flags:
+        # it reaches `.env` only with ignore files off (the file is git-ignored) and hidden files on
+        unignored = "u" in short or any(f.startswith(("--no-ignore", "--unrestricted")) for f in flags)
+        hidden = short.count("u") >= 2 or "." in short or "--hidden" in flags or flags.count("--unrestricted") >= 2
+        if not (unignored and hidden) and "--no-ignore" not in flags:
             return False
     else:
         return False
-    if re.search(r"[qlc]", short) or any(f.startswith(("--include", "--files", "--quiet", "--count",
-                                                       "--exclude=.env", "--glob", "--type")) for f in flags):
+    if re.search(r"[qlc]", short) or any(f.startswith(("--files", "--quiet", "--count")) for f in flags):
         return False
-    paths = [w for w in words[1:] if not w.startswith("-")][1:] or ["."]
+    targets = (".env", ".env.local")
+    if include and not any(fnmatch.fnmatch(t, g) for t in targets for g in include):
+        return False
+    if any(fnmatch.fnmatch(".env", g) for g in exclude):
+        return False
+    paths = [w for w in rest if not w.startswith("-")][1:] or ["."]
     for p in paths:
         base = os.path.realpath(os.path.join(cwd, os.path.expanduser(p)))
         if any(f.startswith(base.rstrip("/") + "/") for f in env_files(cwd)):
@@ -191,8 +226,9 @@ def env_use_allowed(words: list[str]) -> bool:
     # a secrets file that is only written to is not read
     # ... and neither a redirection nor its `2` is an argument: `cp .env wt/.env 2>/dev/null` copies to wt/.env
     out = (">", ">>", ">|", "&>", ">&")
-    read = [w for i, w in enumerate(words) if w not in out and not (i and words[i - 1] in out)
-            and not (w.isdigit() and words[i + 1:i + 2] and words[i + 1] in out)]
+    read = [w for i, w in enumerate(words) if w not in out and not (i and words[i - 1] in out)]
+    # `grep --exclude '.env*'` names the file in order to leave it out
+    read = [w for i, w in enumerate(read) if not (i and read[i - 1] == "--exclude")]
     if not any(is_env(w) for w in read):
         return True
     read = strip_prefixes(read)
@@ -208,11 +244,11 @@ def env_use_allowed(words: list[str]) -> bool:
     if name in ("grep", "egrep"):
         return bool(re.search(r"[qcl]", short)) or "--quiet" in args
     if name == "cut":
-        return "-f1" in args and ("-d=" in args or ("-d" in args and "=" in args))
+        return "--complement" not in args and "-f1" in args and ("-d=" in args or ("-d" in args and "=" in args))
     if name == "find":
         return not any(a.startswith(("-exec", "-ok")) for a in args)
     if name == "sed":
-        return bool(args) and args[0].startswith("-i")
+        return bool(args) and args[0].startswith("-i") and not any("/dev/" in a for a in args)
     if name in ("docker", "supabase"):
         uses = [i for i, a in enumerate(args) if is_env(a)]
         return "config" not in args and all(args[i].startswith("--env-file=") or (i and args[i - 1] == "--env-file")
@@ -236,6 +272,8 @@ def other_source(words: list[str]) -> str | None:
         return "it prints the GitHub token (capture it: GH_TOKEN=$(gh auth token ...))"
     if name == "supabase" and re.search(r"\bprojects api-keys\b|\bsecrets list\b", text):
         return "it prints a Supabase project's keys"
+    if name == "git" and words[1:3] == ["credential", "fill"]:
+        return "it prints the saved GitHub login"
     why = environment_problem(words)
     if why:
         return why
@@ -252,8 +290,13 @@ def other_source(words: list[str]) -> str | None:
             fmt = re.search(r"(?:--format|-f)[= ](.*)", text)
             if not fmt or re.search(r"Env\b|json \.\s*\}|json \.Config\s*\}", fmt.group(1)):
                 return "a container's description holds its environment (use --format with the one field you need)"
-        if "exec" in words[1:3] and re.search(r"\b(?:env|printenv)(?:\s|$)|/proc/\w+/environ", text):
+        # `run` too: a container started with --env-file holds the file's values
+        if {"exec", "run"} & set(words[1:5]) and (
+                any(os.path.basename(w) in ("env", "printenv") or (" " in w and re.search(r"\b(?:env|printenv)\b", w))
+                    for w in words[2:]) or re.search(r"/proc/\w+/environ", text)):
             return "it prints a container's environment"
+        if re.search(r"(?:^|\s)(?:-v|--volume|--mount)[= ]?\S*\.env(?!\.example)(?![\w-])", text):
+            return "it mounts the secrets file into a container"
         if "exec" in words[1:3] and "/work/config" in text:
             return "it reads the secrets mounted into the container"
         if "compose" in words[1:2] and "config" in words:
@@ -264,9 +307,12 @@ def other_source(words: list[str]) -> str | None:
 def environment_problem(words: list[str]) -> str | None:
     """A dump of the shell's environment: the operator's deploy tokens are exported there."""
     name, args = os.path.basename(words[0]), words[1:]
-    named = [a for a in args if not a.startswith(("-", ">", "<")) and not a.isdigit()]
-    if (words in (["env"], ["env", "-0"])) or (name == "printenv" and not named) \
-            or (name in ("export", "declare", "typeset") and not named) or words == ["set"]:
+    named = [a for i, a in enumerate(args) if not a.startswith(("-", ">", "<", "&>"))
+             and not (i and args[i - 1].startswith((">", "&>")))]
+    # `env 2>/dev/null` is still a bare `env`
+    bare = words[:next((i for i, w in enumerate(words) if w.startswith(">") or w == "&>"), len(words))]
+    if (bare in (["env"], ["env", "-0"])) or (name == "printenv" and not named) \
+            or (name in ("export", "declare", "typeset") and not named) or bare == ["set"]:
         return "it prints the whole environment (ask for one variable: printenv ZEN_ENV)"
     if name == "printenv" and any(SECRET_KEY.search(a) for a in named):
         return "it prints a secret variable"
@@ -278,7 +324,7 @@ def environment_problem(words: list[str]) -> str | None:
 def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
     """Why this command must not run, or None."""
     if depth > 3:
-        return None
+        return "it names the secrets file and is nested too deep to check" if ENV_ANYWHERE.search(command) else None
     command = CAPTURED_TOKEN.sub(r"\1=captured", PIPED_SECRET.sub("true |", command))
     text, bodies = split_heredocs(command)
     for opener, body in bodies:
@@ -291,7 +337,8 @@ def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
             if problem:
                 return problem
     # outside single quotes, backticks run what they hold; the tokenizer would split them at the spaces
-    for inner in re.findall(r"`([^`]+)`", re.sub(r"'[^']*'", "''", text)):
+    # an escaped backtick is text, as in a PR description in double quotes
+    for inner in re.findall(r"`([^`]+)`", re.sub(r"'[^']*'", "''", text.replace("\\`", "_"))):
         problem = command_problem(inner, cwd, depth + 1)
         if problem:
             return problem
@@ -314,6 +361,11 @@ def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
             problem = command_problem(inner, cwd, depth + 1)
             if problem:
                 return problem
+        # `find -name .env | xargs cat`: the file is named elsewhere on the line, xargs hands it to the reader
+        readers = {"cat", "head", "tail", "grep", "sed", "awk"}
+        if os.path.basename(words[0]) == "xargs" and readers & {os.path.basename(w) for w in words[1:]} \
+                and ENV_ANYWHERE.search(text):
+            return "it can print values of the secrets file"
         if name == "cd" and len(core) > 1:
             cwd = os.path.join(cwd, os.path.expanduser(core[1]))
         if INTERPRETERS.match(name) and any(ENV_IN_CODE.search(w) for w in core[1:]):

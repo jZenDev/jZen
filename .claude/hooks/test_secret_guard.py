@@ -72,7 +72,13 @@ REFUSED = [
     "cat android/key.properties", "base64 upload.jks", "openssl pkcs12 -in cert.p12", "cat AuthKey_1.p8",
     "find . \\( -name .env \\) -exec cat {} \\;", "cat ~/.netrc", "cat ~/.zsh_history", "grep x ~/.bash_history", "cat ~/.m2/settings.xml",
     "security dump-keychain -d", "bash -c printenv", "zsh -ic env", "eval env", "bash -lc 'echo ok; env'",
-    "cp .env /tmp/x 2>/dev/null", "cat ~/.supabase/access-token", "cat ~/.config/gh/hosts.yml", "cat ~/.docker/config.json",
+    "cp .env /tmp/x 2>/dev/null", "cp .env 1 >/dev/null", "eval env 2>/dev/null", "printenv 2>/dev/null",
+    "grep -rn SECRET --include='*.env' .", "grep -rn SECRET --include='*' .", "rg -uu --type-not js SECRET",
+    "rg --hidden -u SECRET", "rg --hidden --no-ignore-vcs SECRET",
+    "docker run --rm --env-file .env alpine env", "docker run --rm --env-file=.env alpine printenv",
+    "docker compose --env-file .env run app env", 'docker run --rm -v "$PWD/.env:/e" alpine cat /e',
+    "find . -name .env | xargs cat", "find . -name .env -print0 | xargs -0 cat",
+    "cut -d= -f1 --complement .env", "sed -i '' -e 'w /dev/stdout' .env", "git credential fill", "cat ~/.supabase/access-token", "cat ~/.config/gh/hosts.yml", "cat ~/.docker/config.json",
     "cat ~/.config/gcloud/application_default_credentials.json", "grep token $HOME/.config/gcloud/credentials.db",
     # curl -v prints the request's own headers: this is how the production storage key leaked
     'curl -v -H "Authorization: Bearer $KEY" https://x', "curl -sSv -H 'apikey: abc' https://x",
@@ -98,6 +104,9 @@ ALLOWED = [
     'GH_TOKEN="$(gh auth token --user someone)" gh pr create --fill', "TOKEN=$(gcloud auth print-access-token)",
     "gh auth status", "supabase status", "cp .env wt/.env 2>/dev/null",
     "bash -c 'echo ok'", "eval echo ok",
+    "grep -rn x --include='*.dart' .", "grep -rn SECRET . --exclude '.env*'", "rg -uu SECRET -g '!.env*'",
+    "rg --hidden SECRET", "docker run --rm --env FOO=1 alpine true", "docker run --env-file .env -v \"$PWD:/w\" img",
+    'gh pr edit 1 --body "run \\`find -name \'.env*\'\\` now"',
     'GH_TOKEN="$(gh auth token --user a 2>/dev/null || gh auth token --user b)" gh pr list', "set -euo pipefail", "set -a", "export ZEN_ENV=dev", "declare -a xs=(1 2)",
     "printenv PATH ZEN_ENV", 'echo "${SUPABASE_ACCESS_TOKEN:+set}"', 'echo "${#DB_PASSWORD}"',
     "find . -name '*.jks'", "find . \\( -name '.env*' -o -name '*.p12' \\) -not -path '*/x/*'", "ls ~/.config/gcloud/", "cat ~/.config/gh/config.yml",
@@ -162,6 +171,12 @@ def main():
         p = run(wt, {"hook_event_name": "PostToolUse", "cwd": wt, "tool_response": {"stdout": FAKE}})
         check("worktree: knows the main checkout's values", "REDACTED OAUTH_SECRET" in p.stdout, p.stdout)
         check("worktree: refuses a read", pre(wt, "Bash", {"command": f"cat {root}/.env"}).returncode == 2)
+
+        broken = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": 5,
+                  "tool_input": {"command": "cd src; cat .env"}}
+        p = run(root, broken)
+        check("a crash on a command naming the secrets file refuses it",
+              p.returncode == 2 and "the guard failed" in p.stderr, p)
 
         leak = os.path.join(root, "out", "log.txt")
         with open(leak, "w") as fh:

@@ -282,12 +282,13 @@ are skills no file edit could ever have summoned.
 **Never print a secret, masked or not.** Whatever a command prints is stored in the transcript and sent
 to the model: a `.env` file, a signing key, a tool's saved login, a container's or the shell's environment, a
 Secret Manager value (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it and redacts
-known values from output. `permissions.deny` is a second layer that holds even if the hook does not load: in
-Claude Code it also refuses listing a `.env` file's key names, testing a key in it and copying it, so ask the user
-for those. Loading it works: `set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a secret anyway? Tell the user at once which one
-and which command showed it, and treat it as a production one until proven otherwise. Local development needs no
-production credential and must not get one: the local Supabase stack and its database are its only logins, and
-the mailer is mocked outside `%prod`.
+known values from the output of a command that succeeds; a failed command's output reaches the model unchanged.
+`permissions.deny` is a second layer that holds even if the hook does not load: in Claude Code it also refuses
+listing a `.env` file's key names, testing a key in it and copying it, so ask the user for those. Loading it works:
+`set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a
+secret anyway? Tell the user at once which one and which command showed it, and treat it as a production one until
+proven otherwise. Local development needs no production credential and must not get one: the local Supabase stack
+and its database are its only logins, and the mailer is mocked outside `%prod`.
 
 **Branch names are `<type>/<slug>`** — `feature/`, `fix/`, `docs/`, `security/`, `orchestration/`.
 
@@ -367,7 +368,7 @@ one-offs; it is gitignored and never the place for a rule everyone needs. `task 
 deliberately **not** pre-allowed — and an entry there that pre-approves a real deploy
 contradicts the rule above, so prune those on sight. Entries accrete: periodically drop the ones
 already covered by a wildcard in the same file, and the ones naming ports, PIDs or scratch paths
-that no longer exist.
+that no longer exist. The `deny` list beside them names secret files and is not an entry to prune.
 
 
 ## The working tree is shared

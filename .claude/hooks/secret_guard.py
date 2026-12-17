@@ -295,7 +295,7 @@ def other_source(words: list[str]) -> str | None:
                 any(os.path.basename(w) in ("env", "printenv") or (" " in w and re.search(r"\b(?:env|printenv)\b", w))
                     for w in words[2:]) or re.search(r"/proc/\w+/environ", text)):
             return "it prints a container's environment"
-        if re.search(r"(?:^|\s)(?:-v|--volume|--mount)[= ]?\S*\.env(?!\.example)(?![\w-])", text):
+        if re.search(r"(?:^|\s)(?:-v|--volume|--mount)[= ]?\S*(?<![\w-])\.env(?!\.example)(?![\w-])", text):
             return "it mounts the secrets file into a container"
         if "exec" in words[1:3] and "/work/config" in text:
             return "it reads the secrets mounted into the container"
@@ -338,7 +338,7 @@ def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
                 return problem
     # outside single quotes, backticks run what they hold; the tokenizer would split them at the spaces
     # an escaped backtick is text, as in a PR description in double quotes
-    for inner in re.findall(r"`([^`]+)`", re.sub(r"'[^']*'", "''", text.replace("\\`", "_"))):
+    for inner in re.findall(r"`([^`]+)`", re.sub(r"'[^']*'", "''", re.sub(r"(?<!\\)((?:\\\\)*)\\`", r"\1_", text))):
         problem = command_problem(inner, cwd, depth + 1)
         if problem:
             return problem

@@ -35,6 +35,9 @@ def post(root, response):
 
 
 REFUSED = [
+    'echo \\\\`cat .env`',
+    "grep -rn SECRET --exclude='*.log' .",
+    'bash -c "bash -c \'bash -c \\"bash -c \\\\\\"bash -c \\\\\\\\\\\\\\"cat .env\\\\\\\\\\\\\\"\\\\\\"\\"\'"',
     # masking by hand
     "cd wt/ && cat src/A.java; ls x | head; grep -v PASS .env | sed 's/KEY=.*/KEY=redacted/'; ls y",
     "git checkout -b x 2>&1; cat ../other-checkout/.env | sed 's/PASSWORD=.*/PASSWORD=***/'",
@@ -86,6 +89,8 @@ REFUSED = [
 ]
 
 ALLOWED = [
+    'gh pr create --body "use \\`cat .env\\` never"',
+    'docker run -v "$PWD/deploy/persistent.env:/x" img',
     "curl -v http://localhost:8080/", 'curl -sS -H "Authorization: Bearer $KEY" https://x', "curl -sSD - https://x",
     "ls -la", "cat .env.example", "cat deploy/persistent.env", "test -f .env && echo yes", "[ -f .env ] || exit 1",
     "ls -la .env", "cp .env.example .env", "cp /a/.env .env", "cp $R/.env wt/.env", "cp .env wt/", "rm -f .env",

@@ -117,6 +117,25 @@
       "Bash(wc:*)",
       "Bash(which:*)",
       "Bash(xxd:*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.*.local)",
+      "Read(**/.env.production)",
+      "Read(**/key.properties)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
+      "Read(**/*.p12)",
+      "Read(**/*.p8)",
+      "Read(~/.netrc)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.supabase/access-token)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.zsh_history)",
+      "Read(~/.bash_history)",
+      "Read(~/.m2/settings.xml)"
     ]
   },
   "hooks": {
@@ -124,6 +143,10 @@
       {
         "matcher": "Bash",
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret_guard.py\""
+          },
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/git_guard.py\""
@@ -139,6 +162,15 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Edit|Write|MultiEdit|NotebookEdit|SendUserFile|Monitor|mcp__terminal__run_in_terminal",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret_guard.py\""
           }
         ]
       },
@@ -162,6 +194,15 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|Monitor|TaskOutput|mcp__terminal__read_terminal",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret_guard.py\""
+          }
+        ]
+      },
       {
         "matcher": "Bash",
         "hooks": [

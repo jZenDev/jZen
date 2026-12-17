@@ -279,6 +279,17 @@ exempt, and it never fires twice in a row). `skill_guard.py` also matches **comm
 paths — so `long-job` arrives on the first slow build and `deploy` on the first `gcloud`, which
 are skills no file edit could ever have summoned.
 
+**Never print a secret, masked or not.** Whatever a command prints is stored in the transcript and sent
+to the model: a `.env` file, a signing key, a tool's saved login, a container's or the shell's environment, a
+Secret Manager value (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it and redacts
+known values from the output of a command that succeeds; a failed command's output reaches the model unchanged.
+`permissions.deny` is a second layer that holds even if the hook does not load: in Claude Code it also refuses
+listing a `.env` file's key names, testing a key in it and copying it, so ask the user for those. Loading it works:
+`set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a
+secret anyway? Tell the user at once which one and which command showed it, and treat it as a production one until
+proven otherwise. Local development needs no production credential and must not get one: the local Supabase stack
+and its database are its only logins, and the mailer is mocked outside `%prod`.
+
 **Branch names are `<type>/<slug>`** — `feature/`, `fix/`, `docs/`, `security/`, `orchestration/`.
 
 **Deploy commands are prepared, not run.** Produce the exact command and say what it will change;
@@ -341,8 +352,8 @@ unpulled `main` is still there. It only reads; the steps are in the `finish-pr` 
 
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
-`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py` and
-`python3 .claude/hooks/test_finish_guard.py`.
+`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py`,
+`python3 .claude/hooks/test_finish_guard.py` and `python3 .claude/hooks/test_secret_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —
@@ -357,7 +368,7 @@ one-offs; it is gitignored and never the place for a rule everyone needs. `task 
 deliberately **not** pre-allowed — and an entry there that pre-approves a real deploy
 contradicts the rule above, so prune those on sight. Entries accrete: periodically drop the ones
 already covered by a wildcard in the same file, and the ones naming ports, PIDs or scratch paths
-that no longer exist.
+that no longer exist. The `deny` list beside them names secret files and is not an entry to prune.
 
 
 ## The working tree is shared

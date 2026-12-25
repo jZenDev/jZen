@@ -89,7 +89,7 @@ REFUSED = [
     # the file is listed by one command and read by another
     "find . -name .env | xargs less", "find . -name .env | xargs nl", "find . -name .env | xargs -I{} base64 {}",
     "find . -name '.env*' | xargs -n 1 sort", "find . -name .env | xargs sh -c 'cat \"$@\"' _",
-    "find . -name .env | parallel cat", "ls -a | grep .env | xargs cat",
+    "find . -name .env | parallel cat", "ls -a | grep .env | xargs cat", "git ls-files -o | grep .env | xargs cat",
     'find . -name .env | while read f; do cat "$f"; done', "for f in $(find . -name .env); do cat $f; done",
     "cat $(find . -name .env)", 'cat "$(ls .env)"',
     # a committed copy

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -7,55 +5,19 @@ import 'package:zen_demo_local_client/src/core/pairing_scanner_builder.dart';
 import 'package:zen_demo_local_client/src/l10n/generated/local_localizations.dart';
 import 'package:zen_demo_local_client/src/widgets/pairing_scanner.dart';
 
+import 'support/fake_camera.dart';
+
 /// The scanner against a stand-in camera: what it hands over, what it says when the camera is
 /// refused, and that both are legible and named. A real camera is not exercised here.
-class _Camera extends MobileScannerPlatform {
-  final StreamController<BarcodeCapture?> codes = StreamController<BarcodeCapture?>.broadcast();
-  MobileScannerException? failure;
-
-  @override
-  Stream<BarcodeCapture?> get barcodesStream => codes.stream;
-
-  @override
-  Stream<TorchState> get torchStateStream => const Stream.empty();
-
-  @override
-  Stream<double> get zoomScaleStateStream => const Stream.empty();
-
-  @override
-  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async {
-    if (failure case final refused?) throw refused;
-    return const MobileScannerViewAttributes(
-      cameraDirection: CameraFacing.back,
-      currentTorchMode: TorchState.unavailable,
-      size: Size(640, 480),
-    );
-  }
-
-  @override
-  Widget buildCameraView() => const SizedBox.expand();
-
-  @override
-  Future<void> updateScanWindow(Rect? window) async {}
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> dispose() async {}
-
-  void show(String text) => codes.add(BarcodeCapture(barcodes: [Barcode(rawValue: text)]));
-}
-
 void main() {
-  late _Camera camera;
+  late FakeCamera camera;
   late List<String> received;
 
   setUp(() {
     // The plugin serialises camera sessions in a static; left over from the previous test it is a
     // future of that test's clock, which never completes again.
     MobileScannerController.resetPlatformSessionOwner();
-    camera = _Camera();
+    camera = FakeCamera();
     MobileScannerPlatform.instance = camera;
     received = [];
   });
@@ -99,6 +61,10 @@ void main() {
       );
       await open(tester, brightness: brightness);
       expect(find.textContaining('type the code instead'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.textContaining('type the code instead')),
+        isSemantics(isLiveRegion: true),
+      );
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       handle.dispose();
     });

@@ -8,7 +8,8 @@
 > - **Real CloudKit** stays open until a paid Apple Developer Program membership exists.
 > - **Spikes 0.1 and 0.4 are desk studies** (0.2 and 0.3 are decisions, ADR-077 and ADR-078); in particular real Android Storage Access Framework access
 >   (`saf_util` + `saf_stream`, a grant surviving a restart) has never run on a device.
-> - **Camera QR scanning** is untested: no scanner plugin is wired; the typed code works.
+> - **Camera QR scanning** is untested on a device: `zen_demo_local` wires `mobile_scanner`, but no real
+>   camera has read a code; the typed code works.
 > - Windows and Linux hardware, and the tree-shaking of unreached transports in a built binary, are
 >   unchecked. The status of each row is in ROADMAP item 9 and `apps/zen_demo_local/README.md`.
 > - The **person-chosen folder on real Android** is built (ADR-080) but unverified.

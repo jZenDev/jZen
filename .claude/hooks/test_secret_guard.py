@@ -93,7 +93,11 @@ REFUSED = [
     'find . -name .env | while read f; do cat "$f"; done', "for f in $(find . -name .env); do cat $f; done",
     "cat $(find . -name .env)", 'cat "$(ls .env)"',
     # a committed copy
-    "git show HEAD:.env", "git cat-file -p main:apps/x/.env",
+    "git show HEAD:.env", "git cat-file -p main:apps/x/.env", "git show -s HEAD:.env",
+    # something between `xargs` and the command that reads
+    "find . -name .env | xargs env cat", "find . -name .env | xargs nohup cat", "find . -name .env | xargs timeout 5 cat",
+    "find . -name .env | xargs -I{} env cat {}", "find . -name .env | xargs --max-args 1 cat",
+    "find . -name .env | xargs --max-args 1 less", "find . -name .env | xargs env LC_ALL=C nl",
 ]
 
 ALLOWED = [
@@ -128,6 +132,10 @@ ALLOWED = [
     "cat apps/zen_demo/zen_demo_client/test/fixtures/tls/localhost.key",
     "find . -name .env | xargs ls -l", "find . -name .env -print0 | xargs -0 rm -f", "find . -name .env | xargs wc -l",
     "find . -name '*.java' | xargs less", "git show HEAD:.env.example", "git cat-file -e HEAD:.env",
+    # a listing that leaves the file out
+    "find . -type f -not -name .env | xargs less", "find . -type f -not -name '.env*' | xargs sort",
+    "find . -type f ! -name .env | xargs -n1 bash -n", "for f in $(find . -name '*.md' -not -name .env); do cat $f; done",
+    "cat $(find . -name '*.md' -not -path './.env')", 'find src -type f -not -name .env | while read f; do head -5 "$f"; done',
     "set -a; . ./.env; set +a; lsof -ti tcp:8080 | xargs kill", "git diff --name-only -- . ':!.env' | xargs git add",
     "cp .env wt/.env && git branch --merged | xargs git branch -d", "find . -name '*.orig' -not -name .env | xargs -I{} mv {} /tmp/x",
     "grep -rn xargs docs; test -f .env", "grep -n parallel Taskfile.yml; ls .env", "find . -name .env | xargs --max-args 1 ls",

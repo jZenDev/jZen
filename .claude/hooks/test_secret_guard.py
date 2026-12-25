@@ -86,6 +86,14 @@ REFUSED = [
     # curl -v prints the request's own headers: this is how the production storage key leaked
     'curl -v -H "Authorization: Bearer $KEY" https://x', "curl -sSv -H 'apikey: abc' https://x",
     'curl --trace-ascii - -H "apikey: $SUPABASE_KEY" https://x', "curl -v -u me:pw https://x",
+    # the file is listed by one command and read by another
+    "find . -name .env | xargs less", "find . -name .env | xargs nl", "find . -name .env | xargs -I{} base64 {}",
+    "find . -name '.env*' | xargs -n 1 sort", "find . -name .env | xargs sh -c 'cat \"$@\"' _",
+    "find . -name .env | parallel cat", "ls -a | grep .env | xargs cat",
+    'find . -name .env | while read f; do cat "$f"; done', "for f in $(find . -name .env); do cat $f; done",
+    "cat $(find . -name .env)", 'cat "$(ls .env)"',
+    # a committed copy
+    "git show HEAD:.env", "git cat-file -p main:apps/x/.env",
 ]
 
 ALLOWED = [
@@ -118,6 +126,15 @@ ALLOWED = [
     "cat server/.mvn/wrapper/maven-wrapper.properties",
     "cat apps/zen_demo/zen_demo_server/src/main/resources/application.properties",
     "cat apps/zen_demo/zen_demo_client/test/fixtures/tls/localhost.key",
+    "find . -name .env | xargs ls -l", "find . -name .env -print0 | xargs -0 rm -f", "find . -name .env | xargs wc -l",
+    "find . -name '*.java' | xargs less", "git show HEAD:.env.example", "git cat-file -e HEAD:.env",
+    "set -a; . ./.env; set +a; lsof -ti tcp:8080 | xargs kill", "git diff --name-only -- . ':!.env' | xargs git add",
+    "cp .env wt/.env && git branch --merged | xargs git branch -d", "find . -name '*.orig' -not -name .env | xargs -I{} mv {} /tmp/x",
+    "grep -rn xargs docs; test -f .env", "grep -n parallel Taskfile.yml; ls .env", "find . -name .env | xargs --max-args 1 ls",
+    'ls .env; tail -20 "$LOG"', 'ls -l .env && cat "$TMPDIR/out.txt"', "ls .env*; head -5 $HOME/notes.txt",
+    'ls .env; for f in docs/*.md; do grep -n foo "$f"; done', "ls .env; awk '$1 > 0' data.txt", "ls .env | wc -l; sort $OUT",
+    'find . -name .env -prune -o -name "*.sh" -print; grep -c x "$f"',
+    'find . -name .env; echo "$HOME"', 'for f in $(find src -name "*.md"); do cat $f; done',
 ]
 
 

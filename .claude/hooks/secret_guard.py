@@ -71,6 +71,14 @@ SHELLS = {"sh", "bash", "zsh", "dash", "eval"}
 PREFIXES = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time", "command", "exec", "sudo",
             "nohup", "env", "xargs"}
 SEPARATORS = set(";&|()\n")
+# Commands that hand a list of file names to the command after them.
+FAN_OUT = {"xargs", "parallel"}
+FAN_OUT_VALUE_FLAGS = {"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-J", "-j", "-R", "-S"}
+# Commands that print what is in the files they are given.
+READERS = {"cat", "head", "tail", "grep", "sed", "awk", "less", "more", "bat", "nl", "tac", "od", "xxd", "strings",
+           "base64", "sort", "cut"}
+# `git show REF:path` prints a committed file, and the file is named after a colon.
+COMMITTED_ENV = re.compile(rf"[^:/\s]*:{ENV_PATH.pattern}")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 
 
@@ -321,6 +329,57 @@ def environment_problem(words: list[str]) -> str | None:
     return None
 
 
+def fan_out_command(words: list[str]) -> str:
+    """What `xargs` or `parallel`, run as the command itself, hands the names to; "" otherwise."""
+    for i, word in enumerate(words):
+        if os.path.basename(word) in FAN_OUT:
+            rest = iter(words[i + 1:])
+            for arg in rest:
+                if arg in FAN_OUT_VALUE_FLAGS:
+                    next(rest, "")
+                elif not arg.startswith("-"):
+                    return os.path.basename(arg)
+            return ""
+        # anywhere else it is only an argument, as in `grep -n parallel Taskfile.yml`
+        if not (word in PREFIXES or re.match(r"^\w+=", word)):
+            return ""
+    return ""
+
+
+def lists_env(core: list[str]) -> bool:
+    """A `find` or `ls` whose output holds the secrets file's name; not one that leaves it out."""
+    if os.path.basename(core[0]) not in ("find", "ls") or "-prune" in core:
+        return False
+    return any(is_env(w) and core[i - 1] not in ("-not", "!", "-I", "--ignore") for i, w in enumerate(core) if i)
+
+
+def reads_listed_env(parts: list[list[str]]) -> bool:
+    """A reader is handed what a listing of the secrets file found: by a substitution or a loop variable."""
+    cores = [strip_prefixes(words) for words in parts]
+    listed: set[str] = set()  # loop variables that hold the listed names
+    for i, core in enumerate(cores):
+        name = os.path.basename(core[0])
+        following = i + 1 < len(cores) and lists_env(cores[i + 1])
+        if core[0] == "for" and len(core) > 2 and core[-1] == "$" and following:
+            listed.add(core[1])
+        elif name == "read" and any(lists_env(c) for c in cores[:i]):
+            listed.update(a for a in core[1:] if not a.startswith("-"))
+        elif name in READERS:
+            if core[-1] == "$" and following:
+                return True
+            for word in core[1:]:
+                if any(re.search(rf"\$\{{?{re.escape(var)}(?!\w)", word) for var in listed):
+                    return True
+                # a quoted `"$(ls .env)"` is one word, so what it runs has to be taken out of it
+                for inner in substitutions(word):
+                    try:
+                        if any(lists_env(strip_prefixes(nested)) for nested in segments(inner)):
+                            return True
+                    except ValueError:
+                        pass  # command_problem refuses an unparseable command that names the file
+    return False
+
+
 def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
     """Why this command must not run, or None."""
     if depth > 3:
@@ -346,6 +405,8 @@ def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
         parts = segments(text)
     except ValueError:
         return "it names the secrets file and cannot be parsed" if ENV_ANYWHERE.search(text) else None
+    if reads_listed_env(parts):
+        return "it can print values of the secrets file"
 
     for words in parts:
         core = strip_prefixes(words)
@@ -362,10 +423,16 @@ def command_problem(command: str, cwd: str, depth: int = 0) -> str | None:
             if problem:
                 return problem
         # `find -name .env | xargs cat`: the file is named elsewhere on the line, xargs hands it to the reader
-        readers = {"cat", "head", "tail", "grep", "sed", "awk"}
-        if os.path.basename(words[0]) == "xargs" and readers & {os.path.basename(w) for w in words[1:]} \
-                and ENV_ANYWHERE.search(text):
+        fed = fan_out_command(words)
+        # These also read what they are handed when the name arrives some other way (`grep .env | xargs cat`);
+        # for the rest, a listing has to name the file, or `. ./.env; ... | xargs kill` would be refused.
+        if (fed in {"cat", "head", "tail", "grep", "sed", "awk"} and ENV_ANYWHERE.search(text)) or \
+                (fed in READERS | SHELLS and any(lists_env(strip_prefixes(p)) for p in parts)):
             return "it can print values of the secrets file"
+        if name == "git" and any(w in ("show", "cat-file") for w in core[1:]) \
+                and not any(w in ("-e", "-t", "-s") for w in core[1:]) \
+                and any(COMMITTED_ENV.fullmatch(w) for w in core[1:]):
+            return "it prints a committed secrets file"
         if name == "cd" and len(core) > 1:
             cwd = os.path.join(cwd, os.path.expanduser(core[1]))
         if INTERPRETERS.match(name) and any(ENV_IN_CODE.search(w) for w in core[1:]):

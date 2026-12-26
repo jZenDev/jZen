@@ -92,5 +92,15 @@
         "type": "String"
       }
     }
+  },
+  "scannerLabel": "Camera: point it at the QR code on the other device",
+  "scannerDenied": "The camera is not allowed. Allow it in the system settings, or type the code instead.",
+  "scannerFailed": "The camera could not start: {error}. Type the code instead.",
+  "@scannerFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
   }
 }

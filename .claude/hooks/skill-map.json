@@ -50,6 +50,13 @@
       ]
     },
     {
+      "skill": "finish-pr",
+      "why": "a merge has steps after it: pull main, delete only what this work created, settle the issue",
+      "commands": [
+        "\\bgh\\s+pr\\s+merge\\b"
+      ]
+    },
+    {
       "skill": "run-demo",
       "why": "the stack has a launcher; do not invent one",
       "commands": [

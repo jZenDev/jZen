@@ -117,6 +117,17 @@ Register `storeLocaleDelegate` in `MaterialApp.localizationsDelegates`.
   field; a typo is reported by group. The screen hands the key to your `onKey`; the code is never
   logged, put in a URL or copied, and **it is the sync key**, so show it only to yourself.
 
+  On Android, the barcode library behind `mobile_scanner` merges `INTERNET` and
+  `ACCESS_NETWORK_STATE` into the release manifest, to upload usage statistics. An app with no
+  server removes both in `android/app/src/main/AndroidManifest.xml` (declare
+  `xmlns:tools="http://schemas.android.com/tools"` on `<manifest>`), and keeps `INTERNET` in its
+  debug and profile manifests for the Flutter tooling:
+
+  ```xml
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
+  ```
+
 - **A choice prompt** (`ZenIssueAction.choose`): the question, the candidates, **Continue** and
   **Cancel**. On a tall screen the question and buttons stay in sight while only the candidates
   scroll. Under 480 logical pixels of height (a landscape phone, or large text) the prompt scrolls as

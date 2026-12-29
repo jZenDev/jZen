@@ -1,4 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The barcode library behind the camera scanner brings these in to upload usage statistics.
+         This application has no server and talks to nobody, so its release build cannot open a
+         socket. The debug and profile manifests add INTERNET back for the Flutter tooling. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
     <!-- The owner check behind "Forgot PIN?" (local_auth) asks the device for a fingerprint or face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application

@@ -279,6 +279,17 @@ exempt, and it never fires twice in a row). `skill_guard.py` also matches **comm
 paths — so `long-job` arrives on the first slow build and `deploy` on the first `gcloud`, which
 are skills no file edit could ever have summoned.
 
+**Never print a secret, masked or not.** Whatever a command prints is stored in the transcript and sent
+to the model: a `.env` file, a signing key, a tool's saved login, a container's or the shell's environment, a
+Secret Manager value (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it and redacts
+known values from the output of a command that succeeds; a failed command's output reaches the model unchanged.
+`permissions.deny` is a second layer that holds even if the hook does not load: in Claude Code it also refuses
+listing a `.env` file's key names, testing a key in it and copying it, so ask the user for those. Loading it works:
+`set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a
+secret anyway? Tell the user at once which one and which command showed it, and treat it as a production one until
+proven otherwise. Local development needs no production credential and must not get one: the local Supabase stack
+and its database are its only logins, and the mailer is mocked outside `%prod`.
+
 **Branch names are `<type>/<slug>`** — `feature/`, `fix/`, `docs/`, `security/`, `orchestration/`.
 
 **Deploy commands are prepared, not run.** Produce the exact command and say what it will change;
@@ -299,6 +310,7 @@ retry problem.
 | `skills/run-demo` | boot the stack locally |
 | `skills/use-zen-ui` | build screens from `zen_ui_widgets` controls, not raw Material |
 | `skills/deploy` | Cloud Run deploy; who runs it, and the one-time-resource rule |
+| `skills/finish-pr` | merge when green, pull `main`, clean up only what the work created, archive |
 | `skills/long-job` | how to wait on a slow command, with this repo's measured durations |
 | `agents/visual-verify` | drive a change in a real browser; returns pass/fail + screenshots |
 | `agents/regression-guard` | review a diff for what it broke and what it duplicated |
@@ -324,14 +336,24 @@ Put the branch name, the range and the issue number in each brief. Neither `jzen
 `.claude/hooks/agent_guard.py` enforces the first row: it refuses `gh pr create` until each
 required agent the changed files call for has a finished run whose brief names that branch. An
 agent the map marks `"required": false` (`visual-verify`) is only mentioned in the refusal.
+A finished run stops counting once more than `recheck_lines` changed lines (30, in `agent-map.json`)
+were committed after it started: fixes of its findings pass, new work is looked at again. A new or
+changed binary file always counts as new work. Commit
+before you start an agent, because only commits are recorded, and send the same agent back with
+`SendMessage` when it is due again.
 `.claude/hooks/agent-map.json` says which files call for which agent; add a rule there for every
 new agent that a PR should summon. A docs-only branch passes. For a dependency bump, a change
 already reviewed in another session, or a user who said no, put `SKIP_AGENTS="<reason>"` directly
 before `gh` and tell the user.
 
+`.claude/hooks/finish_guard.py` remembers the PRs a session opened or merged. Once one has merged, the
+next message says so, and the end of that turn is held once if the branch, its worktree or an
+unpulled `main` is still there. It only reads; the steps are in the `finish-pr` skill.
+
 Run the hook tests with `python3 .claude/hooks/test_git_guard.py`,
 `python3 .claude/hooks/test_skill_guard.py`, `python3 .claude/hooks/test_verify_guard.py`,
-`python3 .claude/hooks/test_worktree_guard.py` and `python3 .claude/hooks/test_agent_guard.py`.
+`python3 .claude/hooks/test_worktree_guard.py`, `python3 .claude/hooks/test_agent_guard.py`,
+`python3 .claude/hooks/test_finish_guard.py` and `python3 .claude/hooks/test_secret_guard.py`.
 
 `.claude/tools/session-metrics.py` measures whether any of this is working. It parses the
 Claude Code transcripts for all three repos and reports the rates the guards exist to move —
@@ -346,7 +368,7 @@ one-offs; it is gitignored and never the place for a rule everyone needs. `task 
 deliberately **not** pre-allowed — and an entry there that pre-approves a real deploy
 contradicts the rule above, so prune those on sight. Entries accrete: periodically drop the ones
 already covered by a wildcard in the same file, and the ones naming ports, PIDs or scratch paths
-that no longer exist.
+that no longer exist. The `deny` list beside them names secret files and is not an entry to prune.
 
 
 ## The working tree is shared

@@ -6,6 +6,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3 '/Users/amerezhanyi/Developer/jZenDev/jZen/.claude/hooks/secret_guard.py'"
+          },
+          {
+            "type": "command",
             "command": "python3 '/Users/amerezhanyi/Developer/jZenDev/jZen/.codex/hooks/git_guard.py'"
           },
           {
@@ -38,6 +42,17 @@
           {
             "type": "command",
             "command": "python3 /Users/amerezhanyi/Developer/jZenDev/jZen/scripts/ui-docs-stop-hook.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 '/Users/amerezhanyi/Developer/jZenDev/jZen/.claude/hooks/secret_guard.py'"
           }
         ]
       }

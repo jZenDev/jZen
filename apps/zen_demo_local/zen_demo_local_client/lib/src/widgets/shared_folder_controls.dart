@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zen_core/zen_core.dart';
 import 'package:zen_ui_store/zen_ui_store.dart';
 import 'package:zen_ui_widgets/zen_ui_widgets.dart';
 
 import '../core/device_session.dart';
+import '../core/pairing_scanner_builder.dart';
 import '../l10n/generated/local_localizations.dart';
 import 'settings_line.dart';
 
@@ -73,6 +75,7 @@ class SharedFolderControls extends StatelessWidget {
                     return adopted;
                   },
                   onCancel: () => Navigator.of(context).pop(),
+                  scanner: pairingScanner(defaultTargetPlatform),
                 ),
               ),
             ),

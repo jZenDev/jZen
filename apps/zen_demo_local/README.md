@@ -21,12 +21,19 @@ editable fields — title, note, done, priority — so that every behaviour of t
 | Delete a chore on one device and edit it on another | The same banner; one card says "Deleted on this device", the other shows what deleting would throw away. |
 | Stop sync (no folder chosen, a sync key missing, a folder gone, iCloud signed out) | `ZenSyncStatusBanner` says why, in words you can act on. |
 | Settings → Security | A PIN (`zen_ui_lock`); "Forgot PIN?" per platform. |
-| Settings → Sync (Android, Windows, Linux) | Choose the folder your sync service keeps in step; make this the first device, **Add a device** (shows a 77-character code) or **Join another device** (type it). |
+| Settings → Sync (Android, Windows, Linux) | Choose the folder your sync service keeps in step; make this the first device, **Add a device** (shows a 77-character code) or **Join another device** (type it, or on Android scan its QR code). |
 | Settings → Erase this device's copy | Deletes what is stored here; your other devices send it back. |
 
 It is built only from `zen_ui_*` controls, in English and Ukrainian, with no `zen_transport` and no
 `zen_identity`: there is nothing to sign in to. Sync starts only through `ZenSync.start`; the app
 reads neither `ZEN_PLATFORM` nor `ZEN_SYNC`.
+
+The Android release build asks for no network access. The barcode library behind the camera scanner
+merges `INTERNET` and `ACCESS_NETWORK_STATE` into it, to upload usage statistics, so
+`android/app/src/main/AndroidManifest.xml` removes both; the debug and profile manifests add
+`INTERNET` back for the Flutter tooling. A new app with no server that uses this scanner needs the
+same lines ([`zen_ui_store`](../../client/zen_ui_store/README.md)). The built release APK holds
+neither permission; it has **not been run** on a device or an emulator without them.
 
 ## Run two devices on one Mac or PC
 
@@ -97,7 +104,8 @@ analysis) is kept with the #231 hand-over notes, not in the repository.
 | Android folder access (Storage Access Framework, grant surviving a restart) | **passed on the Android emulator (Pixel_9, API 36); no real device, no real sync app** | the system picker opened, a `content://` tree was granted, encrypted `.zen` files were written into it through the grant, and after `force-stop` and a restart a new chore was written through the same grant with no re-pick. Not tried against Syncthing-Fork, Dropbox or OneDrive's own provider. |
 | Store key off Apple (spike 0.4) on Android | **passed on the Android emulator (Pixel_9); no real device** | the app made and read its key through `flutter_secure_storage` (Keystore-wrapped prefs present, data survives restarts). Windows, Linux and a Linux desktop with no secret service: **not verified** |
 | PIN, "Forgot PIN?" and biometrics on Android | **passed on the Android emulator (Pixel_9) with an emulated fingerprint; no real device** | wrong PIN refused, right PIN opens, "Forgot PIN?" shows the system prompt and the emulated fingerprint resets the PIN. It failed before this run (below). Windows, Linux: **not verified** |
-| Camera QR scanning when joining | **not verified** | no scanner plugin is wired; the typed 77-character code works everywhere, `ZenQrScannerBuilder` is the optional hook (`zen_ui_store`) |
+| Camera QR scanning when joining | **not verified** | `mobile_scanner` is wired behind `ZenQrScannerBuilder` (`zen_ui_store`) on Android, iOS and macOS, tested against a stand-in camera (`test/pairing_scanner_test.dart`); no real camera has read a code. The join screen exists only where sync is a shared folder, so this app's CloudKit builds on iOS and macOS never show it. Windows and Linux type the code, and the typed 77-character code works everywhere |
+| Android release build without `INTERNET` and `ACCESS_NETWORK_STATE` | **checked in the built APK only; not run on a device or emulator** | neither permission is in it. How the scanner behaves without them is not verified, and the emulator rows above do not cover it |
 | Windows and Linux runs; the `inactive` lifecycle and Android recents snapshot | **not verified** | not run on hardware; only built in CI (ADR-078, ADR-081) |
 | Transports absent from a built Android binary (ADR-079) | **passed for an Android release arm64 build** (`--analyze-size` and the strings of `libapp.so`): no CloudKit, no `ZenFolderCloud`; `ZenSharedFolderSync` and the SAF adapter present. Windows, Linux: **not verified** | built here, inspected as files; no device needed |
 

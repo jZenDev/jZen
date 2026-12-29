@@ -14,7 +14,10 @@ Thumbs.db
 # ── Secrets / environment ──
 .env
 .env.*
+.envrc
+*.env
 !.env.example
+!example.env
 
 # ── Logs / scratch ──
 *.log

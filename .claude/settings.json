@@ -135,7 +135,15 @@
       "Read(~/.docker/config.json)",
       "Read(~/.zsh_history)",
       "Read(~/.bash_history)",
-      "Read(~/.m2/settings.xml)"
+      "Read(~/.m2/settings.xml)",
+      "Read(**/.envrc)",
+      "Read(**/*.env)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/credentials)",
+      "Read(~/.npmrc)",
+      "Read(~/.pub-cache/credentials.json)",
+      "Read(~/Library/Application Support/dart/pub-credentials.json)",
+      "Read(~/.kube/config)"
     ]
   },
   "hooks": {
@@ -195,7 +203,16 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|Monitor|TaskOutput|mcp__terminal__read_terminal",
+        "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|Monitor|TaskOutput|WebFetch|WebSearch|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret_guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*",
         "hooks": [
           {
             "type": "command",

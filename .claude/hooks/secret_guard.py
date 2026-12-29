@@ -4,8 +4,9 @@
 Whatever a command prints is saved in the agent's transcript and sent to the model. A `sed` or `grep -v` that
 masks the lines one thought of still shows the ones one did not, so this guard does not trust masking by hand.
 
-  PreToolUse   refuses a command or a file tool that would show a secrets file, a signing key, a tool's saved
-               login, a container's environment, the shell's environment or a Secret Manager value. Loading a
+  PreToolUse   refuses a command or a file tool that would show a secrets file, a signing or SSH key, a tool's
+               saved login, the environment of a container, a process or the shell, a scheduler job's headers or
+               a Secret Manager value; also `git add` of a secrets file and loading one under `set -x`. Loading a
                secrets file, copying it as a secrets file, testing that it exists and listing its key NAMES stay
                allowed.
   PostToolUse  the net below: replaces any secret value (from the local secrets file, or of a well-known shape)

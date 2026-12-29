@@ -278,16 +278,16 @@ are skills no file edit could ever have summoned.
 to the model: a `.env`, `.envrc` or `*.env` file, a signing or SSH key, a tool's saved login, a container's, a
 process's (`ps eww`) or the shell's environment, a scheduler job's headers, a Secret Manager value
 (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it, and refuses `git add` of such a file
-and loading one under `set -x`. Codex runs
-that guard on shell commands only (`.codex/hooks.json`), and it is not established that Codex applies the guard's
-redaction of output, so do not count on it. In Claude Code the guard redacts known values from the output of a
-command that succeeds (a failed command's output reaches the model unchanged), and `permissions.deny` is a second
-layer that holds even if the hook does not load: it also refuses listing a `.env` file's key names, testing a key
-in it and copying it, so ask the user for those. Loading it works: `set -a; . ./.env; set +a`. Is a variable set:
-`echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a secret anyway? Tell the user at once which one
-and which command showed it, and treat it as a production one until proven otherwise. Local development needs no
-production credential and must not get one: the local Supabase stack and its database are its only logins, and
-the mailer is mocked outside `%prod`.
+and loading one under `set -x`. Codex runs that guard on shell commands only (`.codex/hooks.json`), and it is not
+established that Codex applies the guard's redaction of output, so do not count on it. In Claude Code the guard
+redacts known values from the output of a command, an MCP tool, a web page or a foreground subagent that succeeds
+(seen working live for shell commands only; a failed command's output reaches the model unchanged), and
+`permissions.deny` is a second layer that holds even if the hook does not load: it also refuses listing a `.env`
+file's key names, testing a key in it and copying it, so ask the user for those. Loading it works:
+`set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a
+secret anyway? Tell the user at once which one and which command showed it, and treat it as a production one until
+proven otherwise. Local development needs no production credential and must not get one: the local Supabase stack
+and its database are its only logins, and the mailer is mocked outside `%prod`.
 
 **Branch names are `<type>/<slug>`** — `feature/`, `fix/`, `docs/`, `security/`, `orchestration/`.
 

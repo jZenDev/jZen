@@ -283,8 +283,9 @@ are skills no file edit could ever have summoned.
 to the model: a `.env`, `.envrc` or `*.env` file, a signing or SSH key, a tool's saved login, a container's, a
 process's (`ps eww`) or the shell's environment, a scheduler job's headers, a Secret Manager value
 (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it, and refuses `git add` of such a file
-and loading one under `set -x`. It also redacts known values from the output of a command, an MCP tool, a web page or
-a foreground subagent that succeeds (seen working live for shell commands only); a failed command's output reaches the model unchanged.
+and loading one under `set -x`. It also redacts known values from the output of a command, an MCP tool, a web page
+or a foreground subagent that succeeds (seen working live for shell commands only); a failed command's output
+reaches the model unchanged.
 `permissions.deny` is a second layer that holds even if the hook does not load: in Claude Code it also refuses
 listing a `.env` file's key names, testing a key in it and copying it, so ask the user for those. Loading it works:
 `set -a; . ./.env; set +a`. Is a variable set: `echo "${NAME:+set}"`. It stops accidents, not an attacker. Saw a

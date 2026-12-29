@@ -64,9 +64,9 @@ ENV_FOR_CHILD = re.compile(r"\benv\s{0,9}[=:]\s{0,9}(?:"
 # The bounded gaps keep a long one-line script from taking seconds.
 NOT_VALUES = r"(?<!\bin )(?<!\blen\()(?<!\bsorted\()(?<!\blist\()(?<!\bset\()(?<!\.keys\()(?<!['\"])"
 ENV_DUMP = re.compile(
-    rf"(?:print|pp|dumps?|write|log)\w{{0,20}}\([^;\n]{{0,300}}{NOT_VALUES}os\.environb?(?:\.copy\(\))?(?!\s*[\w.\[])"
-    r"|(?:print|pp|dumps?|write|log)\w{0,20}\([^;\n]{0,300}os\.environb?\.(?:items|values)\("
-    r"|os\.environb?\.(?:items|values)\([\s\S]{0,160}?\b(?:print|pp|dumps?|write|log)\w{0,20}\("
+    rf"(?:print|\bpp|dumps?|write|log)\w{{0,20}}\([^;\n]{{0,300}}{NOT_VALUES}os\.environb?(?:\.copy\(\))?(?!\s*[\w.\[])"
+    r"|(?:print|\bpp|dumps?|write|log)\w{0,20}\([^;\n]{0,300}os\.environb?\.(?:items|values)\("
+    r"|os\.environb?\.(?:items|values)\([\s\S]{0,160}?\b(?:print|\bpp|dumps?|write|log)\w{0,20}\("
     rf"|(?:console\.\w+|stringify|entries|values|write|inspect)\([^;\n]{{0,300}}{NOT_VALUES}process\.env(?!\s*[\w.\[?])"
     r"|^\s*process\.env\s*;?\s*$"
     r"|\b(?:p|pp|puts|print)[\s(]+ENV\b(?!\s*(?:\[|\.(?:fetch|key|dig)))"
@@ -117,8 +117,8 @@ VALUE_FLAGS = {"grep": GREP_VALUE_FLAGS, "egrep": GREP_VALUE_FLAGS, "fgrep": GRE
                "awk": re.compile(r"-[Fv]")}
 # Tools that use a saved login or a key named on their command line and do not show it.
 LOGIN_USERS = {"ssh", "ssh-add", "ssh-keygen", "scp", "kubectl", "npm", "pnpm", "export"}
-# `flutter run --dart-define-from-file=dev.env`, `node --env-file=dev.env`: loaded, not shown.
-LOADING_FLAG = re.compile(r"--(?:env-file|dart-define-from-file)")
+# `flutter run --dart-define-from-file=dev.env`: loaded, not shown.
+LOADING_FLAG = re.compile(r"--dart-define-from-file")
 # `-d @file`, `-F name=@file`, `-F 'name=<file;type=x'`: curl sends the file, and the answer may show it.
 CURL_UPLOAD = re.compile(r"(?:-[A-Za-z]|--[\w-]+=)?(?:[\w.-]+=?)?[@<]([^;]+)(?:;.*)?")
 # `git show REF:path` prints a committed file, and the file is named after a colon.
@@ -366,18 +366,16 @@ def env_use_allowed(words: list[str]) -> bool:
     if name == "git":
         # not `add`: a staged secret is shown by the next `git diff --cached` and published by the next push
         if args[:1] == ["rm"] or args[:1] == ["restore"]:  # how a staged one is taken back out
-            return bool({"--cached", "--staged"} & set(args)) and not {"-p", "--patch"} & set(args)
+            return bool({"--cached", "--staged"} & set(args)) and "p" not in short and "--patch" not in args
         if args[:1] == ["reset"]:
-            return not {"-p", "--patch"} & set(args)  # `-p` shows the lines it asks about
+            return "p" not in short and "--patch" not in args  # `-p` shows the lines it asks about
         return bool(args) and args[0] in ("check-ignore", "ls-files", "status")
     if name in LOGIN_USERS:
         # `ssh -i KEY` uses the key; `ssh host cat .env` shows a file and `scp KEY host:` sends the key away
         return all(HOME_LOGIN.fullmatch(w.split("=", 1)[-1]) and (name != "scp" or args[i - 1] == "-i")
                    for i, w in enumerate(args) if is_env(w))
-    if name in ("flutter", "dart", "node", "bun", "deno"):
-        # code given on the command line or on stdin can print what the same command has just loaded
-        if any(re.match(r"-[a-z]*[ep][a-z]*$|--(?:eval|print)\b|eval$|<<|-$", a) for a in args):
-            return False
+    if name in ("flutter", "dart"):
+        # not `node --env-file`: code on its command line or on stdin prints what the same command has just loaded
         return all(LOADING_FLAG.fullmatch(w.split("=", 1)[0]) or (i and LOADING_FLAG.fullmatch(args[i - 1]))
                    for i, w in enumerate(args) if is_env(w))
     if name == "rg":

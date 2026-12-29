@@ -144,6 +144,8 @@ REFUSED = [
     "node --env-file=.env -e 'console.log(process.env.SUPABASE_KEY)'", "node --env-file=.env -pe process.env.SUPABASE_KEY",
     "node --env-file=.env --print process.env.SUPABASE_KEY", "node --env-file=.env --eval='console.log(process.env.K)'",
     "deno eval --env-file=.env 'console.log(1)'", "node --env-file=.env <<'E'\nconsole.log(process.env.SUPABASE_KEY)\nE",
+    "echo 'console.log(process.env.K)' | node --env-file=.env", "echo x | node --env-file=.env -", "node --env-file=.env < a.js",
+    "node --env-file=.env --run env", "bun --env-file=.env run printenv", "git restore --staged -pq .env", "git reset -qp .env",
     "set -euo pipefail -x; . ./.env", "python3 -c 'import os,pprint; pprint.pp(os.environ)'",
 ]
 
@@ -225,7 +227,8 @@ ALLOWED = [
     # a login or a secrets file that is used, not shown
     "scp -i ~/.ssh/k a.txt h:/tmp", "export KUBECONFIG=~/.kube/config", "KUBECONFIG=~/.kube/config kubectl get pods",
     "kubectl --kubeconfig ~/.kube/config get pods", "npm --userconfig ~/.npmrc whoami",
-    "flutter run --dart-define-from-file=config/dev.env", "node --env-file=dev.env s.js",
+    "flutter run --dart-define-from-file=config/dev.env", "flutter test --dart-define-from-file=dev.env --plain-name eval",
+    "python3 -c 'import os; app(os.environ)'",
     "git rm --cached dev.env", "git restore --staged .env", "git reset .env",
     # a search that leaves the file out or prints names only
     "rg foo -g '!**/*.env'", "diff -r -x '.*' a b", "rg --files -g '*.env'", "rg -l foo -g '.*'",

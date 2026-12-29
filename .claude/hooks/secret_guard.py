@@ -63,9 +63,9 @@ ENV_FOR_CHILD = re.compile(r"\benv\s{0,9}[=:]\s{0,9}(?:"
 # The bounded gaps keep a long one-line script from taking seconds.
 NOT_VALUES = r"(?<!\bin )(?<!\blen\()(?<!\bsorted\()(?<!\blist\()(?<!\bset\()(?<!\.keys\()(?<!['\"])"
 ENV_DUMP = re.compile(
-    rf"(?:print|dumps?|write|log)\w*\([^;\n]{{0,300}}{NOT_VALUES}os\.environb?(?:\.copy\(\))?(?!\s*[\w.\[])"
-    r"|(?:print|dumps?|write|log)\w*\([^;\n]{0,300}os\.environb?\.(?:items|values)\("
-    r"|os\.environb?\.(?:items|values)\([\s\S]{0,160}?\b(?:print|dumps?|write|log)\w*\("
+    rf"(?:print|pp|dumps?|write|log)\w{{0,20}}\([^;\n]{{0,300}}{NOT_VALUES}os\.environb?(?:\.copy\(\))?(?!\s*[\w.\[])"
+    r"|(?:print|pp|dumps?|write|log)\w{0,20}\([^;\n]{0,300}os\.environb?\.(?:items|values)\("
+    r"|os\.environb?\.(?:items|values)\([\s\S]{0,160}?\b(?:print|pp|dumps?|write|log)\w{0,20}\("
     rf"|(?:console\.\w+|stringify|entries|values|write|inspect)\([^;\n]{{0,300}}{NOT_VALUES}process\.env(?!\s*[\w.\[?])"
     r"|^\s*process\.env\s*;?\s*$"
     r"|\b(?:p|pp|puts|print)[\s(]+ENV\b(?!\s*(?:\[|\.(?:fetch|key|dig)))"
@@ -109,9 +109,10 @@ PATTERN_FIRST = {"grep", "egrep", "fgrep", "rg", "sed", "awk"}
 # Commands whose arguments the shell expands to file names. Elsewhere `.*` is mostly a regular expression.
 GLOB_COMMANDS = READERS | PATTERN_FIRST | {"diff", "for", "find", "ls"}
 # Flags followed by a value that is neither the pattern nor a file. Per tool: `-v` takes one in awk, not in grep.
-GREP_VALUE_FLAGS = re.compile(r"-[A-Za-z]*[ABCmdD]|--(?:include|exclude|exclude-dir|max-count|context)")
+# In `-tdart` the value is attached, so nothing may stand between the dash and the flag but flags without a value.
+GREP_VALUE_FLAGS = re.compile(r"-[^\WABCmdD]*[ABCmdD]|--(?:include|exclude|exclude-dir|max-count|context)")
 VALUE_FLAGS = {"grep": GREP_VALUE_FLAGS, "egrep": GREP_VALUE_FLAGS, "fgrep": GREP_VALUE_FLAGS,
-               "rg": re.compile(r"-[A-Za-z]*[ABCmgtTjMrEd]|--(?:glob|type|type-not|max-count|context)"),
+               "rg": re.compile(r"-[^\WABCmgtTjMrEd]*[ABCmgtTjMrEd]|--(?:glob|type|type-not|max-count|context)"),
                "awk": re.compile(r"-[Fv]")}
 # Tools that use a saved login or a key named on their command line and do not show it.
 LOGIN_USERS = {"ssh", "ssh-add", "ssh-keygen", "scp", "kubectl", "npm", "pnpm", "export"}
@@ -364,20 +365,23 @@ def env_use_allowed(words: list[str]) -> bool:
     if name == "git":
         # not `add`: a staged secret is shown by the next `git diff --cached` and published by the next push
         if args[:1] == ["rm"] or args[:1] == ["restore"]:  # how a staged one is taken back out
-            return "--cached" in args or "--staged" in args
+            return bool({"--cached", "--staged"} & set(args)) and not {"-p", "--patch"} & set(args)
         if args[:1] == ["reset"]:
-            return not {"-p", "--patch"} & set(args)
+            return not {"-p", "--patch"} & set(args)  # `-p` shows the lines it asks about
         return bool(args) and args[0] in ("check-ignore", "ls-files", "status")
     if name in LOGIN_USERS:
         # `ssh -i KEY` uses the key; `ssh host cat .env` shows a file and `scp KEY host:` sends the key away
         return all(HOME_LOGIN.fullmatch(w.split("=", 1)[-1]) and (name != "scp" or args[i - 1] == "-i")
                    for i, w in enumerate(args) if is_env(w))
     if name in ("flutter", "dart", "node", "bun", "deno"):
+        # code given on the command line or on stdin can print what the same command has just loaded
+        if any(re.match(r"-[a-z]*[ep][a-z]*$|--(?:eval|print)\b|eval$|<<|-$", a) for a in args):
+            return False
         return all(LOADING_FLAG.fullmatch(w.split("=", 1)[0]) or (i and LOADING_FLAG.fullmatch(args[i - 1]))
                    for i, w in enumerate(args) if is_env(w))
     if name == "rg":
         return "--files" in args or bool(re.search(r"[qcl]", short))
-    if name in ("grep", "egrep"):
+    if name in ("grep", "egrep", "fgrep"):
         return bool(re.search(r"[qcl]", short)) or "--quiet" in args
     if name == "cut":
         return "--complement" not in args and "-f1" in args and ("-d=" in args or ("-d" in args and "=" in args))
@@ -493,7 +497,7 @@ def traces(parts: list[list[str]]) -> bool:
         core = strip_prefixes(words)
         if os.path.basename(core[0]) in SHELLS | {"set"}:
             for i, word in enumerate(core[1:], 1):
-                if not word.startswith(("-", "+")) and core[i - 1] not in ("-o", "+o"):
+                if not word.startswith(("-", "+")) and not re.fullmatch(r"[-+][A-Za-z]*o", core[i - 1]):
                     break
                 if re.fullmatch(r"-[A-Za-z]*x[A-Za-z]*", word) or (word == "xtrace" and core[i - 1].startswith("-")):
                     return True

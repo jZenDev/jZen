@@ -275,8 +275,10 @@ paths — so `long-job` arrives on the first slow build and `deploy` on the firs
 are skills no file edit could ever have summoned.
 
 **Never print a secret, masked or not.** Whatever a command prints is stored in the transcript and sent
-to the model: a `.env` file, a signing key, a tool's saved login, a container's or the shell's environment, a
-Secret Manager value (`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it. Codex runs
+to the model: a `.env`, `.envrc` or `*.env` file, a signing or SSH key, a tool's saved login, a container's, a
+process's (`ps eww`) or the shell's environment, a scheduler job's headers, a Secret Manager value
+(`task zen:secrets:get` included). `.claude/hooks/secret_guard.py` refuses it, and refuses `git add` of such a file
+and loading one under `set -x`. Codex runs
 that guard on shell commands only (`.codex/hooks.json`), and it is not established that Codex applies the guard's
 redaction of output, so do not count on it. In Claude Code the guard redacts known values from the output of a
 command that succeeds (a failed command's output reaches the model unchanged), and `permissions.deny` is a second

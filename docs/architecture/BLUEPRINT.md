@@ -377,6 +377,8 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   message type), each version tagged with a version vector. Merging two devices' logs keeps every
   version not replaced by another: different fields and equal values combine, and two surviving
   versions of one field — or a delete against an edit that never saw it — are a conflict. A field
+  with a merge policy keeps both versions too, and the policy chooses which one is shown when the
+  record is read, never when it is merged (ADR-102). A field
   left unset when a record is created carries no version, so a value another device gave it on its
   own is taken unasked; where "empty" is itself a fact, the write names the field in `stated:`
   (`ZenCollection.put`, `ZenBatch.put`), which versions it as empty, so that the two conflict

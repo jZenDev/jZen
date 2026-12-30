@@ -76,9 +76,9 @@ final class ZenCollection<T extends GeneratedMessage> {
       return fields;
     }
     final out = {...fields};
-    for (final MapEntry(key: field, value: versions) in current.fields.entries) {
-      if (field == existenceField || versions.length != 1) continue;
-      final stored = versions.single.bytes;
+    for (final field in current.fields.keys) {
+      if (field == existenceField) continue;
+      final stored = current.resolved(field)?.bytes;
       if (stored == null) continue;
       if (_sameBytes(fields[field], normalised[field])) out[field] = stored;
     }

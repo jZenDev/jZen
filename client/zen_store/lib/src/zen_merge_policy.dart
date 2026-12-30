@@ -5,7 +5,11 @@ import 'package:meta/meta.dart';
 import 'zen_proto_fields.dart';
 import 'zen_record_state.dart';
 
-/// How two devices' *different* values of one field merge without asking a person.
+/// How two devices' *different* values of one field are settled without asking a person.
+///
+/// Both values are kept, and the policy chooses the one the record shows each time it is read. A
+/// later write that replaces one of them takes it out of the choice, so a shown value can go back
+/// once that write arrives.
 ///
 /// By default any two different values a field was set to on two devices — neither device having
 /// seen the other's write — are a `ZenConflict`. That is the right default and the wrong question

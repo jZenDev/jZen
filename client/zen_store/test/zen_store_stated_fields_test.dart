@@ -177,6 +177,27 @@ void main() {
     }
   });
 
+  test('the stated numbers are those given when the write was asked for', () async {
+    final store = await open('a');
+    final records = apis(store);
+    final stated = {_versionField};
+    final batch = ZenBatch()..put(records, 'batched', Api(), stated: stated);
+    final put = records.put('put', Api(), stated: stated);
+    stated.clear();
+    await put;
+    await store.writeAll(batch);
+
+    final other = await open('b');
+    await apis(other).put('put', Api(version: 'x'));
+    await apis(other).put('batched', Api(version: 'x'));
+    for (final id in ['put', 'batched']) {
+      final name = 'apis:$id';
+      await store.receive([ZenIncomingRecord(name, other.outgoing(name)!.payload, null)]);
+    }
+
+    expect(records.conflicts().dataOrNull!.map((conflict) => conflict.id), ['batched', 'put']);
+  });
+
   test('a number that is not a field of the message is refused', () async {
     final records = apis(await open('a'));
 

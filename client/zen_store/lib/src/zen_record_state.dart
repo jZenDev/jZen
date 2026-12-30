@@ -294,8 +294,8 @@ final class ZenRecordState {
       final bytes = newFields[field];
       final unchanged =
           current != null && current.length == 1 && _sameBytes(current.single.bytes, bytes);
-      final silent = current == null && bytes == null && !stated.contains(field);
-      if (settle || (!unchanged && !silent)) {
+      // A field with neither a version nor bytes is in this loop only because it was stated.
+      if (settle || !unchanged) {
         fields[field] = [version(bytes)];
       }
     }

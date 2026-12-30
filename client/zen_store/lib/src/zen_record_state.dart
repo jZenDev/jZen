@@ -38,6 +38,20 @@ final class ZenVersionVector {
   ZenVersionVector bump(String device) =>
       ZenVersionVector({...counts, device: (counts[device] ?? 0) + 1});
 
+  /// A total order that means nothing except that every device answers it alike: device by device
+  /// in id order, then by count. Zero only for equal vectors.
+  int compareTo(ZenVersionVector other) {
+    final mine = counts.keys.toList()..sort();
+    final theirs = other.counts.keys.toList()..sort();
+    for (var i = 0; i < mine.length && i < theirs.length; i++) {
+      final byDevice = mine[i].compareTo(theirs[i]);
+      if (byDevice != 0) return byDevice;
+      final byCount = counts[mine[i]]!.compareTo(other.counts[theirs[i]]!);
+      if (byCount != 0) return byCount;
+    }
+    return mine.length.compareTo(theirs.length);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is ZenVersionVector &&
@@ -380,7 +394,8 @@ final class ZenRecordSide {
 
 /// The versions of one field that survive a merge: every version not replaced by another, and,
 /// where all survivors hold the same value, that value once — two devices making the same change
-/// is not a conflict.
+/// is not a conflict. Devices that merged such changes in another order can name another author
+/// and time for the one vector and value; the latest of them is kept, on every device.
 ///
 /// Two different values under one vector are what an earlier version of the store left behind: it
 /// folded a [policy]'s choice into a version at merge time, so a device that folded and one that
@@ -400,7 +415,9 @@ List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePol
     final same = survivors.indexWhere((kept) => kept.vector == candidate.vector);
     if (same < 0) {
       survivors.add(candidate);
-    } else if (policy != null && !_sameBytes(survivors[same].bytes, candidate.bytes)) {
+    } else if (_sameBytes(survivors[same].bytes, candidate.bytes)) {
+      if (ZenRecordState._newestFirst(candidate, survivors[same]) < 0) survivors[same] = candidate;
+    } else if (policy != null) {
       survivors[same] = applyMergePolicy(policy, [survivors[same], candidate]) ?? survivors[same];
     }
   }
@@ -415,7 +432,12 @@ List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePol
 bool _sameVersions(List<ZenFieldVersion>? a, List<ZenFieldVersion> b) {
   if (a == null || a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (a[i].vector != b[i].vector || !_sameBytes(a[i].bytes, b[i].bytes)) return false;
+    if (a[i].vector != b[i].vector ||
+        a[i].author != b[i].author ||
+        a[i].atMillis != b[i].atMillis ||
+        !_sameBytes(a[i].bytes, b[i].bytes)) {
+      return false;
+    }
   }
   return true;
 }

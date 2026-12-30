@@ -281,6 +281,26 @@ explicit; **messages inside repeated or map fields are not normalised**, a delib
 their elements are versioned as written. A record stored before this rule is read through it
 before a write, so editing one field does not version the others.
 
+### A field that is empty on purpose
+
+A record **created** without a field says nothing about it. So when another device created the same
+id on its own, with a value there, the merge takes that value and asks nobody. That is what you
+want where two devices each fill in their own part of a record under a derived id. It is wrong where
+both hold the whole record (rows moved in from a server, keeping their ids): one side's "no note" is
+then as much a fact as the other's note. Name those fields in the write:
+
+```dart
+await records.put(id, value, stated: {4, 7});   // ZenBatch.put takes it too
+```
+
+A stated field that is unset and has no version yet is versioned as empty, exactly as clearing it
+would be, so a different value on another device is a conflict. A field with a merge policy follows
+the policy, as a cleared one does: `or` reads the empty side as `false`, so another device's `true`
+wins without asking. Two devices that both state it agree. It is a property of one write, unlike
+`explicitPresence`: other writes to the field need not repeat it, and it changes nothing for a field
+that is set or already versioned. Numbers are top-level field numbers; one the message does not have
+throws.
+
 ## ⚠️ What it does not do
 
 - **Rules across records are the application's.** A balance, a budget, a uniqueness constraint:

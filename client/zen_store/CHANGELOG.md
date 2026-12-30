@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `stated:` on `ZenCollection.put` and `ZenBatch.put`: field numbers the write speaks for even when unset, so a record two devices created apart conflicts where one has a value and the other says there is none, where the value was taken without asking (#385). A write without it behaves as before; the log format is unchanged.
 - `package:zen_store/testing.dart` with `ZenOfflineTransport`: for tests, a transport that opens the real one only inside an explicit `syncNow` or `eraseEverywhere` and stops it again, so a device is offline between syncs. `pollEvery: null` cannot do that; it was moved here from `zen_demo_local`'s test support so that every package's tests share one (#339, #263).
 - `ZenSyncIssue.keychainUnreadable`: this device's Keychain could not be read or written, so the record-name key is missing, usually because the device has not been unlocked since it started. It is not `keychainUnavailable` (iCloud Keychain off) (ADR-095, #341)
 - `ZenSyncStartCode`: the closed set of codes a failed sync start carries in `ZenError.internalData['code']` (`sync.refused_by_build`, `sync.needs_folder`, `sync.key_invalid`, `sync.cloudkit_not_entitled`, `sync.unavailable`), and `ZenFolderCloud.start` codes its failure `sync.unavailable`. Error classes are unchanged; an application words the code, never `error.message` (ADR-094, #337).

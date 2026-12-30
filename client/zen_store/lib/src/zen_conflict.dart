@@ -16,8 +16,8 @@ final class ZenConflict<T> {
   final String id;
 
   /// Every version in dispute: between them, each surviving value of each field in [fields], each
-  /// delete, and each edit a delete had not seen. Devices holding the same state answer the same
-  /// sides.
+  /// delete, and each edit a delete had not seen. A field its merge policy chooses for counts one
+  /// such edit, the choice among them. Devices holding the same state answer the same sides.
   ///
   /// Ordered newest first by the latest disputed write each side stands for. That is not always
   /// the order of [ZenConflictSide.at], which for a device with one side is its last write to the

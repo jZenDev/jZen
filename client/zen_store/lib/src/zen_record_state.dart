@@ -74,7 +74,9 @@ typedef ZenDeclaredPolicies = Map<String, Map<int, ZenMergePolicy>>;
 /// other's change, to different values. Where the field has a merge policy that can read them all,
 /// the record shows the policy's choice among them; otherwise they are a conflict that only a
 /// person may settle. The state is merged as a whole between devices ([merge]); merging is
-/// order-free and repeatable, so every device that has read the same logs holds the same state.
+/// repeatable, and devices that have exchanged what they hold hold the same state. Before they
+/// have, two that read the same writes in another order can differ in one way: equal values are
+/// held as one version, which stays until a write has seen it.
 ///
 /// A policy chooses when the record is *read*, never when it is merged. Folding the chosen value
 /// and the others into one version at merge time would leave nothing to take out of the choice
@@ -170,7 +172,8 @@ final class ZenRecordState {
   /// write each stands for — which is not always the order of [ZenRecordSide.atMillis].
   ///
   /// Between them they hold **every** version in dispute: each surviving value of each conflicting
-  /// field, each delete, and each edit a delete had not seen. A device has one value side, unless
+  /// field, each delete, and each edit a delete had not seen — except that a field its merge
+  /// policy chooses for counts one such edit, the choice among them. A device has one value side, unless
   /// two versions of a disputed field carry its name — it wrote the field again without having
   /// received the merge that attributed an equal edit to it — in which case it has one side per
   /// value, so none is hidden behind another. A delete is always a side of its own, so a device

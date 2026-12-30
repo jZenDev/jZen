@@ -50,6 +50,39 @@ void main() {
     expect(second.unsent, isEmpty, reason: 'the record is sent again for good');
   }
 
+  test('a delete that saw the chosen value offers the choice among those it did not', () async {
+    ZenCollection<Field> entries(ZenStore store) =>
+        store.collection('entries', Field.fromBuffer, mergePolicies: {3: ZenMergePolicy.latest});
+    final a = await device('a');
+    final b = await device('b');
+    final c = await device('c');
+    final d = await device('d');
+    final e = await device('e');
+    for (final store in [a, b, c, d, e]) {
+      entries(store);
+    }
+    await entries(a).put('1', Field(name: 'x'));
+    for (final store in [b, c, d]) {
+      await send(a.outgoing('entries:1')!, store);
+    }
+    await entries(a).put('1', Field(name: 'x', number: 9));
+    await entries(b).put('1', Field(name: 'x', number: 2));
+    await entries(c).put('1', Field(name: 'x', number: 3));
+    await send(a.outgoing('entries:1')!, d);
+    await entries(d).delete('1');
+    // E holds all three values before it learns of the delete, which saw only the 9.
+    for (final from in [a, b, c, d]) {
+      await send(from.outgoing('entries:1')!, e);
+    }
+
+    // The one card with a value is C's, for its unseen 3, and shows the record as it reads.
+    final sides = entries(e).conflictFor('1').dataOrNull!.sides;
+    final kept = sides.where((side) => side.value != null).single;
+    expect(kept.deviceName, 'c');
+    expect(kept.value!.number, entries(e).get('1').dataOrNull!.number);
+    expect(sides, hasLength(2));
+  });
+
   const cases = {
     'or': (8, ZenMergePolicy.or),
     'earliest': (3, ZenMergePolicy.earliest),

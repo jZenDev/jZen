@@ -15,9 +15,9 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
-## ADR-102 — A merge policy chooses when a record is read, never when it is merged
+## ADR-103 — A merge policy chooses when a record is read, never when it is merged
 
-**Date:** 2026-12-30. **Status:** accepted. **Refines:** ADR-065.
+**Date:** 2026-12-30. **Status:** accepted. **Refines:** ADR-065, ADR-089.
 
 ### Decision
 

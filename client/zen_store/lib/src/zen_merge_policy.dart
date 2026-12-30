@@ -19,9 +19,8 @@ import 'zen_record_state.dart';
 /// give. A policy declares that, per field, in `ZenStore.collection(mergePolicies:)`.
 ///
 /// Every policy is a pure function of the **values** involved — never of which write arrived first,
-/// which device wrote it, or its wall-clock label. So all devices that have read the same writes
-/// hold the same result whatever order they read them in, and a policy can never act as a
-/// last-writer-wins shortcut. A policy merges only what it can read: a field it cannot decode, or a
+/// which device wrote it, or its wall-clock label. So devices that hold the same versions show the
+/// same result, and a policy can never act as a last-writer-wins shortcut. A policy merges only what it can read: a field it cannot decode, or a
 /// side that left the field unset where the policy needs a value, stays a conflict for a person.
 ///
 /// **A group** — a time together with who recorded it — is a nested message field. [earliestBy]
@@ -38,8 +37,8 @@ final class ZenMergePolicy {
   /// conflict rule as [earliest].
   static const latest = ZenMergePolicy._(_Rule.latest, null);
 
-  /// True if any side set a `bool` field to true. Proto3 does not write `false`, so a side that
-  /// merely holds the default counts as false.
+  /// True if any write not yet replaced set a `bool` field to true. Proto3 does not write
+  /// `false`, so a side that merely holds the default counts as false.
   static const or = ZenMergePolicy._(_Rule.or, null);
 
   final _Rule _rule;

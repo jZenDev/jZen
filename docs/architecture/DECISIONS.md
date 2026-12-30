@@ -17,8 +17,7 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ## ADR-102 — A record written again after a delete holds its empty fields under the delete's version
 
-**Date:** 2026-12-30. **Status:** proposed, until the user accepts it. **Refines:** ADR-065,
-ADR-089.
+**Date:** 2026-12-30. **Status:** accepted. **Refines:** ADR-065, ADR-089.
 
 ### Decision
 

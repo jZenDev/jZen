@@ -376,7 +376,11 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   versioned per proto field (split at the wire level, so the store needs no knowledge of the
   message type), each version tagged with a version vector. Merging two devices' logs keeps every
   version not replaced by another: different fields and equal values combine, and two surviving
-  versions of one field — or a delete against an edit that never saw it — are a conflict. A
+  versions of one field — or a delete against an edit that never saw it — are a conflict. A field
+  left unset when a record is created carries no version, so a value another device gave it on its
+  own is taken unasked; where "empty" is itself a fact, the write names the field in `stated:`
+  (`ZenCollection.put`, `ZenBatch.put`), which versions it as empty, so that the two conflict
+  unless the field's merge policy settles them. A
   conflicted record is still readable, refuses `put`/`delete`, and is settled only by `resolve`.
   Its sides hold every version in dispute, so one device can have several (ADR-089).
 - **`zen_store_key`** — the store's key on every platform (`ZenDeviceStoreKey`): Keychain, Android

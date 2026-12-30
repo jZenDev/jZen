@@ -308,11 +308,14 @@ A delete drops the record's field values. Writing the same id again, with `put` 
 delete conflict in favour of a value, speaks for every field of the message: a field the new value
 leaves unset stays empty, and a value the delete had seen, still held by another device, does not
 come back. A value another device set without having seen the delete is a conflict with the empty
-field, and the empty side carries the name of the device that deleted. Two devices that each write
-the record again after seeing the same delete combine as two that each create one: a field one of
-them left unset takes the other's value. After deletes made apart, neither having seen the other,
-such a field is a conflict. A field that this version of the message does not declare, set by a
-newer version of the application, is not covered, and its old value can merge back.
+field, unless the field's merge policy settles the two (`or` takes the `true`). Where the delete
+had dropped the field's version, the empty side carries the name of the device that deleted; a
+field named in `stated:` is versioned by the write itself. Two devices that each `put` the record
+again after seeing the same delete combine as two that each create one: a field one of them left
+unset, and did not state, takes the other's value. After deletes made apart, neither having seen
+the other, such a field is a conflict, again unless a merge policy settles it. A field that this
+version of the message does not declare, set by a newer version of the application, is not
+covered, and its old value can merge back (ADR-102).
 
 ## ⚠️ What it does not do
 

@@ -301,6 +301,18 @@ wins without asking. Two devices that both state it agree. It is a property of o
 that is set or already versioned. Numbers are top-level field numbers; one the message does not have
 throws.
 
+### A record written again after a delete
+
+A delete drops the record's field values. Writing the same id again, with `put` or by resolving a
+delete conflict in favour of a value, speaks for every field of the message: a field the new value
+leaves unset stays empty, and a value the delete had seen, still held by another device, does not
+come back. A value another device set without having seen the delete is a conflict with the empty
+field, and the empty side carries the name of the device that deleted. Two devices that each write
+the record again after seeing the same delete combine as two that each create one: a field one of
+them left unset takes the other's value. After deletes made apart, neither having seen the other,
+such a field is a conflict. A field that this version of the message does not declare, set by a
+newer version of the application, is not covered, and its old value can merge back.
+
 ## ⚠️ What it does not do
 
 - **Rules across records are the application's.** A balance, a budget, a uniqueness constraint:

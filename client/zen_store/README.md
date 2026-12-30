@@ -130,7 +130,7 @@ could give to "which time?". Declare it per collection:
 final resets = store.collection('resets', Reset.fromBuffer, mergePolicies: {
   4: ZenMergePolicy.earliest,   // revoked_at: a timestamp or integer
   5: ZenMergePolicy.latest,     // last_seen_at
-  6: ZenMergePolicy.or,         // is_read: true if any device set it
+  6: ZenMergePolicy.or,         // is_read: true if any write not yet replaced set it
 });
 ```
 
@@ -153,12 +153,13 @@ after a sync: `is_read` set on one device and then cleared by a device that had 
 `false`, even where it showed `true` a moment earlier. `or` means "true if any write not yet
 replaced set it". Writing back the value the policy shows is not an edit of that field.
 
-A policy reads only the **values**, never the write order, the device or the clock label, so devices
-that hold the same writes show the same answer in any arrival order; it is not a last-writer-wins
-rule. A side that cleared a timestamp (or a value the policy cannot read) is a different intent and
-stays a conflict. Declare the same policies on every device and every launch, right after opening
-the store: until a collection is declared, its differing values read as conflicts. Declaring a
-collection twice with different policies throws.
+A policy reads only the **values**, never the write order, the device or the clock label; it is not
+a last-writer-wins rule. Devices that have exchanged their records show the same answer. Before that,
+two that received the same writes in a different order can differ, because equal values written on
+two devices are stored as one version when the two meet. A side that cleared a timestamp (or a value
+the policy cannot read) is a different intent and stays a conflict. Declare the same policies on
+every device and every launch, right after opening the store: until a collection is declared, its
+differing values read as conflicts. Declaring a collection twice with different policies throws.
 
 ## ⚖️ Conflicts
 
@@ -175,8 +176,10 @@ for (final conflict in accounts.conflicts().dataOrNull!) {
 
 **`sides` is complete, and is not one per device** (ADR-089). Between them the sides hold every
 surviving value of every field in `conflict.fields`, every delete, and every edit a delete had not
-seen; devices holding the same state answer the same sides. Usually each device has one. It has
-several when:
+seen — except that a field with a [merge policy](#-same-intent-different-times) counts only the
+policy's choice among those edits, so another of them may get no side, and a side shows that field
+as the record reads it. Devices holding the same state answer the same sides. Usually each device
+has one. It has several when:
 
 - two devices wrote the same value, one merged them into a single version under the other's name,
   and that other device changed the field again before receiving the merge;

@@ -30,6 +30,7 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 ### What this supersedes, and why
 
 - **Folding at merge time** (`zen_store` as built: concurrent values merged into one version under their joined vector, holding the policy's choice) → **reversed.** *Why:* the fold discards the values it chose between. If one of them is later replaced, a device that had folded keeps the replaced value and a device that had not does not, both under the same vector, so they stay different and keep sending the record to each other. The store promises that devices which read the same writes hold the same result.
+- **"Between them the sides hold … every edit a delete had not seen"** (ADR-089) → **narrowed** for a field with a merge policy: only the policy's choice among those edits counts, so another of them may get no side. A side shows that field as the record reads it. *Why:* the others show no value of their own, so a side for each would offer the same record twice. The rest of ADR-089 stands.
 
 ### Not chosen
 
@@ -39,7 +40,7 @@ Keeping the fold and letting the policy settle two values under one vector. It i
 
 - A shown value can go back after a sync brings a write that replaced one of the values behind it: `true` to `false` under `or`.
 - Policies are declared right after the store is opened. Until then a field with several values reads as a conflict, on every launch rather than once.
-- Two devices that wrote the same value can still be held as one version (the store's rule for equal values), and that version stays until a write has seen it, even if each of the two writes was replaced on its own. Devices still converge.
+- Two devices that wrote the same value can still be held as one version (the store's rule for equal values), and that version stays until a write has seen it, even if each of the two writes was replaced on its own. So two devices that received the same writes in a different order can show different values until they exchange records; then they converge.
 - An application on an earlier version still folds what it merges. Updated devices accept what it folded, so until it is updated a replaced value can still win.
 - It takes a record it receives for the first time as it arrives, so a field with two values shows there as a conflict and refuses writes until the application restarts or receives the record again (the recovery is read from the code, not tested). A format bump would replace this with refusing every newer record, which is worse.
 - Verified: `zen_store`'s suite, including `zen_store_merge_convergence_test.dart`, which fails on the earlier code. Random merge histories run outside the repository diverged 105 times in 300,000 on the earlier logic and never on this one, with or without one device still on the earlier logic.

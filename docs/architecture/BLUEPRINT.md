@@ -384,7 +384,9 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   (`ZenCollection.put`, `ZenBatch.put`), which versions it as empty, so that the two conflict
   unless the field's merge policy settles them. A
   conflicted record is still readable, refuses `put`/`delete`, and is settled only by `resolve`.
-  Its sides hold every version in dispute, so one device can have several (ADR-089).
+  Its sides hold every version in dispute, so one device can have several (ADR-089), except that a
+  field with a merge policy counts only the policy's choice among the edits a delete had not seen
+  (ADR-103).
 - **`zen_store_key`** — the store's key on every platform (`ZenDeviceStoreKey`): Keychain, Android
   Keystore, Windows Credential Manager or libsecret, this device only; it refuses to make a key
   beside existing files (ADR-075).

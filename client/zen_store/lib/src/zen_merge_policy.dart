@@ -20,8 +20,9 @@ import 'zen_record_state.dart';
 ///
 /// Every policy is a pure function of the **values** involved — never of which write arrived first,
 /// which device wrote it, or its wall-clock label. So devices that hold the same versions show the
-/// same result, and a policy can never act as a last-writer-wins shortcut. A policy merges only what it can read: a field it cannot decode, or a
-/// side that left the field unset where the policy needs a value, stays a conflict for a person.
+/// same result, and a policy can never act as a last-writer-wins shortcut. A policy merges only
+/// what it can read: a field it cannot decode, or a side that left the field unset where the policy
+/// needs a value, stays a conflict for a person.
 ///
 /// **A group** — a time together with who recorded it — is a nested message field. [earliestBy]
 /// and [latestBy] order its versions by one sub-field and keep the *whole* winning version, so the

@@ -173,10 +173,10 @@ final class ZenRecordState {
   ///
   /// Between them they hold **every** version in dispute: each surviving value of each conflicting
   /// field, each delete, and each edit a delete had not seen — except that a field its merge
-  /// policy chooses for counts one such edit, the choice among them. A device has one value side, unless
-  /// two versions of a disputed field carry its name — it wrote the field again without having
-  /// received the merge that attributed an equal edit to it — in which case it has one side per
-  /// value, so none is hidden behind another. A delete is always a side of its own, so a device
+  /// policy chooses for counts one such edit, the choice among them. A device has one value side,
+  /// unless two versions of a disputed field carry its name — it wrote the field again without
+  /// having received the merge that attributed an equal edit to it — in which case it has one side
+  /// per value, so none is hidden behind another. A delete is always a side of its own, so a device
   /// has both where it deleted the record while a disputed edit of its own is still held, or
   /// where a merged delete carries its name and it has since written the record again.
   ///

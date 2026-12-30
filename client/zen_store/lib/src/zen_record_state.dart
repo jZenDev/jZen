@@ -142,7 +142,9 @@ final class ZenRecordState {
   /// write each stands for — which is not always the order of [ZenRecordSide.atMillis].
   ///
   /// Between them they hold **every** version in dispute: each surviving value of each conflicting
-  /// field, each delete, and each edit a delete had not seen. A device has one value side, unless
+  /// field, each delete, and each edit a delete had not seen — save a field left empty that a
+  /// write saying the record exists had since seen, which gets no side of its own. A device has
+  /// one value side, unless
   /// two versions of a disputed field carry its name — it wrote the field again without having
   /// received the merge that attributed an equal edit to it — in which case it has one side per
   /// value, so none is hidden behind another. A delete is always a side of its own, so a device
@@ -167,7 +169,7 @@ final class ZenRecordState {
     final written = [...?fields[existenceField]?.where((version) => version.bytes != null)]
         .fold(const ZenVersionVector(), (seen, write) => seen.join(write.vector));
     bool partOfAWrite(ZenFieldVersion version) =>
-        version.bytes == null && version.vector != written && version.vector.isCoveredBy(written);
+        version.bytes == null && version.vector.isCoveredBy(written);
     // What puts a device on a value side: its versions of the disputed fields, and its edits a
     // delete had not seen — clearing a field is such an edit, so its null bytes count here, while
     // in the existence field null bytes are the delete itself.

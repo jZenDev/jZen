@@ -167,7 +167,8 @@ for (final conflict in accounts.conflicts().dataOrNull!) {
 
 **`sides` is complete, and is not one per device** (ADR-089). Between them the sides hold every
 surviving value of every field in `conflict.fields`, every delete, and every edit a delete had not
-seen; devices holding the same state answer the same sides. Usually each device has one. It has
+seen (save a field left empty that a later write of the record had seen, which gets no side of its
+own); devices holding the same state answer the same sides. Usually each device has one. It has
 several when:
 
 - two devices wrote the same value, one merged them into a single version under the other's name,

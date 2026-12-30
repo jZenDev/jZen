@@ -38,6 +38,22 @@ final class ZenCollection<T extends GeneratedMessage> {
   @internal
   Map<int, Uint8List> fieldsOf(T value) => splitMessage(value, _explicitPresence);
 
+  /// An unchangeable copy of [stated], taken when the write is asked for, not when it runs.
+  /// Throws an [ArgumentError] for a number that is not a field of [value]'s message.
+  @internal
+  Set<int> statedFields(T value, Set<int> stated) {
+    for (final tag in stated) {
+      if (value.info_.fieldInfo[tag] == null) {
+        throw ArgumentError.value(
+          tag,
+          'stated',
+          'the message ${value.info_.qualifiedMessageName} has no field $tag',
+        );
+      }
+    }
+    return Set.unmodifiable(stated);
+  }
+
   /// [fields] (from [fieldsOf]) with every field that means what the stored record already holds
   /// replaced by the stored bytes, so that it is not an edit.
   ///
@@ -131,7 +147,21 @@ final class ZenCollection<T extends GeneratedMessage> {
   /// deleted); a [ZenError] it returns refuses the write and is the result. Check a rule here, not
   /// with a [get] before the call: a delete arriving from another device between the two would
   /// otherwise be written over, bringing the record back.
-  Future<ZenResult<T>> put(String id, T value, {ZenError? Function(T? current)? expect}) {
+  ///
+  /// [stated] names fields, by proto field number, that this write says something about even when
+  /// [value] leaves them unset. A record created without a field otherwise says nothing about it,
+  /// so a value another device gave the same id on its own is taken without asking. State a field
+  /// where "empty" is a fact rather than an omission (rows moved in from another system, say); the
+  /// two then conflict, unless the field's merge policy settles them (`ZenMergePolicy.or`
+  /// reads empty as false). It changes nothing for a field that is set or already has a version,
+  /// and a number that is not a field of the message throws an [ArgumentError].
+  Future<ZenResult<T>> put(
+    String id,
+    T value, {
+    ZenError? Function(T? current)? expect,
+    Set<int> stated = const {},
+  }) {
+    final absent = statedFields(value, stated);
     if (invalidId(id) case final error?) return Future.value(ZenResult.err(error));
     final fields = fieldsOf(value);
     final check = checkFor(expect);
@@ -139,7 +169,7 @@ final class ZenCollection<T extends GeneratedMessage> {
       if (current != null && current.isInConflict) return ZenResult.err(_inConflict(id));
       if (check?.call(current) case final error?) return ZenResult.err(error);
       return ZenResult.ok((reconcile(fields, current), value));
-    });
+    }, stated: absent);
   }
 
   /// Deletes the record [id] and returns what it held, or a [ZenNotFoundError] if there is none.

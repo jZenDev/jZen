@@ -267,7 +267,17 @@ final class ZenRecordState {
   /// Records one write by [device]: every field in [newFields] that differs from what is shown,
   /// and the record's existence (null [newFields] is a delete). With [settle], every field is
   /// rewritten, which is how a person's resolution replaces all the versions in conflict.
-  void write(String device, int atMillis, Map<int, Uint8List>? newFields, {bool settle = false}) {
+  ///
+  /// An absent field that has no version yet records nothing, so another device's value for it
+  /// merges in unopposed. A field in [stated] is versioned even then, with null bytes like a
+  /// cleared field: the writer says it is empty, and a different value elsewhere is a conflict.
+  void write(
+    String device,
+    int atMillis,
+    Map<int, Uint8List>? newFields, {
+    bool settle = false,
+    Set<int> stated = const {},
+  }) {
     final next = vector.bump(device);
     ZenFieldVersion version(Uint8List? bytes) => ZenFieldVersion(next, device, atMillis, bytes);
 
@@ -279,12 +289,13 @@ final class ZenRecordState {
       _dropDeletedFields();
       return;
     }
-    for (final field in {...fields.keys, ...newFields.keys}..remove(existenceField)) {
+    for (final field in {...fields.keys, ...newFields.keys, ...stated}..remove(existenceField)) {
       final current = fields[field];
       final bytes = newFields[field];
       final unchanged =
           current != null && current.length == 1 && _sameBytes(current.single.bytes, bytes);
-      if (settle || (!unchanged && !(current == null && bytes == null))) {
+      // A field with neither a version nor bytes is in this loop only because it was stated.
+      if (settle || !unchanged) {
         fields[field] = [version(bytes)];
       }
     }

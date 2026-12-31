@@ -387,9 +387,10 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   delete's own version vector, so a value the delete had seen cannot merge back, and a value set
   without seeing the delete conflicts unless a merge policy settles it (ADR-102). A
   conflicted record is still readable, refuses `put`/`update`/`delete`, and is settled only by
-  `resolve`. Its sides hold every version in dispute, so one device can have several (ADR-089), except that a
-  field with a merge policy counts only the policy's choice among the edits a delete had not seen
-  (ADR-103).
+  `resolve`. Its sides hold every version in dispute, so one device can have several (ADR-089),
+  except that a field with a merge policy counts only the policy's choice among the edits a delete
+  had not seen (ADR-103). `ZenCollection.update` is how some fields of a stored record are changed: the change is
+  applied to the record as it stands inside the write's turn, not to a copy read before it.
 - **`zen_store_key`** — the store's key on every platform (`ZenDeviceStoreKey`): Keychain, Android
   Keystore, Windows Credential Manager or libsecret, this device only; it refuses to make a key
   beside existing files (ADR-075).

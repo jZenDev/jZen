@@ -277,6 +277,10 @@ the turn, and fails with a `ZenNotFoundError` when it is gone:
 await records.update(id, (record) => record.note = 'New note');
 ```
 
+The change must be synchronous: what it sets after an `await` is not saved. `ZenBatch` has no
+`update`, so in a batch use `put`, with an `expect` that refuses when the stored record is no longer
+the one you started from.
+
 ## 📵 Device-only collections
 
 `store.collection('sessions', Session.fromBuffer, syncs: false)` is never sent to a transport,

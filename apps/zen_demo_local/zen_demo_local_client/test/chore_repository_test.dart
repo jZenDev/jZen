@@ -64,4 +64,64 @@ void main() {
     expect(result.errorOrNull, isA<ZenNotFoundError>());
     expect(chores.get('a'), isNull);
   });
+
+  test('an edit keeps what a write queued ahead of it changed', () async {
+    final chores = ChoreRepository(store);
+    final opened = Chore(id: 'a', title: 'Dishes', note: 'old');
+    await chores.save(opened);
+
+    final other = chores.save(opened.deepCopy()..priority = Priority.PRIORITY_HIGH);
+    final edit = chores.edit(opened, opened.deepCopy()..note = 'new');
+    expect((await other).isSuccess, isTrue);
+    expect((await edit).isSuccess, isTrue);
+
+    final now = chores.get('a')!;
+    expect(now.note, 'new');
+    expect(now.priority, Priority.PRIORITY_HIGH);
+  });
+
+  test('an edit keeps what a sync queued ahead of it brought', () async {
+    final otherRoot = await Directory.systemTemp.createTemp('zen_demo_local_repo_other');
+    final otherStore = (await ZenStore.open(
+      otherRoot,
+      deviceName: 'Other',
+      key: List.filled(32, 1),
+    )).dataOrNull!;
+    addTearDown(() async {
+      await otherStore.close();
+      await otherRoot.delete(recursive: true);
+    });
+    final chores = ChoreRepository(store);
+    final others = ChoreRepository(otherStore);
+    final opened = Chore(id: 'a', title: 'Dishes', note: 'old');
+    await chores.save(opened);
+    await otherStore.receive([_sent(store, 'chores:a')]);
+    await others.save(opened.deepCopy()..priority = Priority.PRIORITY_HIGH);
+
+    final received = store.receive([_sent(otherStore, 'chores:a')]);
+    final edit = chores.edit(opened, opened.deepCopy()..note = 'new');
+    expect((await received).dataOrNull?.problems, isEmpty);
+    expect((await edit).isSuccess, isTrue);
+
+    final now = chores.get('a')!;
+    expect(now.note, 'new');
+    expect(now.priority, Priority.PRIORITY_HIGH);
+    expect(store.conflictCount, 0);
+  });
+
+  test('an edit queued behind a delete fails instead of making the chore again', () async {
+    final chores = ChoreRepository(store);
+    final opened = Chore(id: 'a', title: 'Dishes');
+    await chores.save(opened);
+
+    final removed = chores.remove('a');
+    final edit = chores.edit(opened, opened.deepCopy()..note = 'x');
+    expect((await removed).isSuccess, isTrue);
+
+    expect((await edit).errorOrNull, isA<ZenNotFoundError>());
+    expect(chores.get('a'), isNull);
+  });
 }
+
+ZenIncomingRecord _sent(ZenStore from, String name) =>
+    ZenIncomingRecord(name, from.outgoing(name)!.payload, null);

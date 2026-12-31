@@ -19,8 +19,8 @@ import 'zen_store.dart';
 /// are synchronous; a write's future completes once it is on disk.
 ///
 /// A record in conflict ([conflicts]) is still read — with each disputed field taken from its
-/// latest version, so nothing disappears from a screen — but it refuses [put] and [delete] with a
-/// [ZenConflictError] until [resolve] settles it.
+/// latest version, so nothing disappears from a screen — but it refuses [put], [update] and
+/// [delete] with a [ZenConflictError] until [resolve] settles it.
 final class ZenCollection<T extends GeneratedMessage> {
   final ZenStore _store;
   final T Function(List<int> bytes) _decode;
@@ -182,6 +182,30 @@ final class ZenCollection<T extends GeneratedMessage> {
       stated: absent,
       declared: declared,
     );
+  }
+
+  /// Changes part of the record [id]: [change] edits the record as it stands, which is then
+  /// written and returned.
+  ///
+  /// [change] runs inside the write's turn — after everything queued before it, a sync's
+  /// `receive` included — on its own copy of the record. Use this, not a [get] followed by
+  /// [put], to keep what is stored and set only some fields: what lands between those two is
+  /// written over as if this device had seen it, with no conflict, and a delete is undone.
+  ///
+  /// Fails with a [ZenNotFoundError] when there is no record by then, rather than making one, and
+  /// with a [ZenConflictError] when it is in conflict. [change] is not called in either case.
+  Future<ZenResult<T>> update(String id, void Function(T record) change) {
+    return _store.write<T>(name, id, (current) {
+      if (current == null || current.isDeleted) return ZenResult.err(_notFound(id));
+      if (current.isInConflict) return ZenResult.err(_inConflict(id));
+      switch (_read(id, current.visibleBytes())) {
+        case ZenSuccess(:final data):
+          change(data);
+          return ZenResult.ok((reconcile(fieldsOf(data), current), data));
+        case ZenFailure(:final error):
+          return ZenResult.err(error);
+      }
+    });
   }
 
   /// Deletes the record [id] and returns what it held, or a [ZenNotFoundError] if there is none.

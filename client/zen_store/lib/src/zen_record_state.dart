@@ -76,25 +76,62 @@ final class ZenFieldVersion {
   const ZenFieldVersion(this.vector, this.author, this.atMillis, this.bytes);
 }
 
+/// The merge policies each collection was declared with, by collection name. The store fills it as
+/// collections are declared and every record reads it, so a record loaded or received before the
+/// declaration follows it too.
+@internal
+typedef ZenDeclaredPolicies = Map<String, Map<int, ZenMergePolicy>>;
+
 /// A record as one device knows it: for every field, the versions none of which replaces another.
 ///
-/// Usually each field has exactly one. Two mean two devices changed that field without seeing each
-/// other's change, to different values — a conflict that only a person may settle. The state is
-/// merged as a whole between devices ([merge]); merging is order-free and repeatable, so every
-/// device that has read the same logs holds the same state.
+/// Usually each field has exactly one. Several mean devices changed that field without seeing each
+/// other's change, to different values. Where the field has a merge policy that can read them all,
+/// the record shows the policy's choice among them; otherwise they are a conflict that only a
+/// person may settle. The state is merged as a whole between devices ([merge]); merging is
+/// repeatable, and devices that have exchanged what they hold hold the same state. Before they
+/// have, two that read the same writes in another order can differ in one way: equal values are
+/// held as one version, which stays until a write has seen it.
+///
+/// A policy chooses when the record is *read*, never when it is merged. Folding the chosen value
+/// and the others into one version at merge time would leave nothing to take out of the choice
+/// when a later write replaces one of them, and devices that had folded before receiving that
+/// write would hold another value than devices that had not.
 @internal
 final class ZenRecordState {
   final String collection;
   final String id;
   final Map<int, List<ZenFieldVersion>> fields;
 
-  ZenRecordState(this.collection, this.id, [Map<int, List<ZenFieldVersion>>? fields])
-    : fields = fields ?? {};
+  /// How this device reads a field with several versions. No part of the record's state: it is
+  /// never encoded.
+  final ZenDeclaredPolicies policies;
+
+  ZenRecordState(
+    this.collection,
+    this.id, {
+    required this.policies,
+    Map<int, List<ZenFieldVersion>>? fields,
+  }) : fields = fields ?? {};
 
   /// A copy that a write or a merge can change without touching this one.
-  ZenRecordState copy() => ZenRecordState(collection, id, {
-    for (final entry in fields.entries) entry.key: List.of(entry.value),
-  });
+  ZenRecordState copy() => ZenRecordState(
+    collection,
+    id,
+    policies: policies,
+    fields: {for (final entry in fields.entries) entry.key: List.of(entry.value)},
+  );
+
+  ZenMergePolicy? _policyFor(int field) => policies[collection]?[field];
+
+  /// The version [field] shows: its only one, or its merge policy's choice among several. Null
+  /// for a field with no version, or whose versions are a person's to settle.
+  ZenFieldVersion? resolved(int field) {
+    final versions = fields[field];
+    if (versions == null) return null;
+    if (versions.length == 1) return versions.single;
+    final policy = _policyFor(field);
+    return policy == null ? null : applyMergePolicy(policy, versions);
+  }
 
   /// Every write any device has made to this record that this device has seen.
   ZenVersionVector get vector {
@@ -120,10 +157,10 @@ final class ZenRecordState {
     return deletes == null || deletes.isEmpty ? null : mergeVersions(deletes).single;
   }
 
-  /// The real fields two devices changed to different values.
+  /// The real fields devices changed to different values that no merge policy chooses between.
   Set<int> get conflictingFields => {
-    for (final entry in fields.entries)
-      if (entry.key != existenceField && entry.value.length > 1) entry.key,
+    for (final field in fields.keys)
+      if (field != existenceField && resolved(field) == null) field,
   };
 
   /// One device deleted the record while another, not having seen the delete, edited it.
@@ -143,13 +180,14 @@ final class ZenRecordState {
   /// Deleted, and nobody's edit is waiting to bring it back.
   bool get isDeleted => !isInConflict && _existence?.bytes == null;
 
-  /// The record's bytes, with each conflicting field taken from its latest version so that a
-  /// record in conflict is still shown, never hidden. Callers that care which version is shown
-  /// read the conflict instead; nothing here decides it.
+  /// The record's bytes: each field as [resolved], and each conflicting field taken from its
+  /// latest version so that a record in conflict is still shown, never hidden. Callers that care
+  /// which version is shown read the conflict instead; nothing here decides it. [chosen] overrides
+  /// the fields it names.
   Uint8List visibleBytes({Map<int, ZenFieldVersion> chosen = const {}}) => joinFields({
     for (final entry in fields.entries)
       if (entry.key != existenceField)
-        entry.key: ?(chosen[entry.key] ?? _latest(entry.value)).bytes,
+        entry.key: ?(chosen[entry.key] ?? resolved(entry.key) ?? _latest(entry.value)).bytes,
   });
 
   /// The sides of the conflict, empty when there is none, newest first by the latest disputed
@@ -157,11 +195,12 @@ final class ZenRecordState {
   ///
   /// Between them they hold **every** version in dispute: each surviving value of each conflicting
   /// field, each delete, and each edit a delete had not seen — save a field left empty that a
-  /// write saying the record exists had since seen, which gets no side of its own. A device has
-  /// one value side, unless
-  /// two versions of a disputed field carry its name — it wrote the field again without having
-  /// received the merge that attributed an equal edit to it — in which case it has one side per
-  /// value, so none is hidden behind another. A delete is always a side of its own, so a device
+  /// write saying the record exists had since seen, which gets no side of its own, and except that
+  /// a field its merge policy chooses for counts one such edit, the choice among them. A device
+  /// has one value side, unless two versions of a disputed field carry its name — it wrote the
+  /// field again without having received the merge that attributed an equal edit to it — in which
+  /// case it has one side per value, so none is hidden behind another. A delete is always a side
+  /// of its own, so a device
   /// has both where it deleted the record while a disputed edit of its own is still held, or
   /// where a merged delete carries its name and it has since written the record again.
   ///
@@ -190,12 +229,7 @@ final class ZenRecordState {
     final edits = <ZenFieldVersion>[
       for (final versions in disputed.values) ...versions,
       if (isDeleteConflict)
-        for (final MapEntry(key: field, value: versions) in fields.entries)
-          for (final version in versions)
-            if ((field != existenceField || version.bytes != null) &&
-                !partOfAWrite(version) &&
-                deletions.every((deletion) => !version.vector.isCoveredBy(deletion.vector)))
-              version,
+        for (final field in fields.keys) ..._unseenBy(field, deletions, partOfAWrite),
     ]..sort(_newestFirst);
 
     final authors = {for (final version in deletions.followedBy(edits)) version.author}.toList()
@@ -249,6 +283,28 @@ final class ZenRecordState {
     return [for (final i in order) ranked[i].$2];
   }
 
+  /// The edits of [field] that none of [deletions] had seen, leaving out what is [partOfAWrite]
+  /// rather than an edit of its own. Where the field's merge policy chooses among its versions,
+  /// only its choice among those edits: the others show no value of their own, so a side for each
+  /// would offer the same record twice. What is part of a write is left out before the policy
+  /// chooses, so that a choice falling on it cannot hide the edits beside it.
+  List<ZenFieldVersion> _unseenBy(
+    int field,
+    List<ZenFieldVersion> deletions,
+    bool Function(ZenFieldVersion version) partOfAWrite,
+  ) {
+    final unseen = [
+      for (final version in fields[field]!)
+        if ((field != existenceField || version.bytes != null) &&
+            !partOfAWrite(version) &&
+            deletions.every((deletion) => !version.vector.isCoveredBy(deletion.vector)))
+          version,
+    ];
+    final policy = _policyFor(field);
+    if (unseen.length < 2 || policy == null || resolved(field) == null) return unseen;
+    return [applyMergePolicy(policy, unseen)!];
+  }
+
   /// The latest time [author] wrote to this record.
   int _lastWriteBy(String author) => fields.values
       .expand((versions) => versions)
@@ -265,35 +321,16 @@ final class ZenRecordState {
   }
 
   /// Merges [other]'s knowledge of the same record into this one. Returns whether anything changed.
-  ///
-  /// A field with a [policies] entry whose sides differ merges to the policy's answer instead of
-  /// becoming a conflict.
-  bool merge(ZenRecordState other, {Map<int, ZenMergePolicy> policies = const {}}) {
+  bool merge(ZenRecordState other) {
     var changed = false;
     for (final entry in other.fields.entries) {
-      final merged = mergeVersions([...?fields[entry.key], ...entry.value], policies[entry.key]);
+      final merged = mergeVersions([...?fields[entry.key], ...entry.value], _policyFor(entry.key));
       if (!_sameVersions(fields[entry.key], merged)) {
         fields[entry.key] = merged;
         changed = true;
       }
     }
     if (_dropDeletedFields()) changed = true;
-    return changed;
-  }
-
-  /// Applies [policies] to fields already holding concurrent versions, as when a collection starts
-  /// declaring a policy for data that is already on disk. Returns whether anything changed.
-  bool applyPolicies(Map<int, ZenMergePolicy> policies) {
-    var changed = false;
-    for (final entry in policies.entries) {
-      final versions = fields[entry.key];
-      if (versions == null || versions.length < 2) continue;
-      final merged = mergeVersions(versions, entry.value);
-      if (!_sameVersions(versions, merged)) {
-        fields[entry.key] = merged;
-        changed = true;
-      }
-    }
     return changed;
   }
 
@@ -338,13 +375,18 @@ final class ZenRecordState {
     final written = {...fields.keys, ...newFields.keys, ...stated, if (undone != null) ...declared}
       ..remove(existenceField);
     for (final field in written) {
-      final current = fields[field];
+      // Writing what a merge policy already shows is no edit, so the versions it chose among
+      // stay: a write that was not one must not replace them.
+      final shown = resolved(field);
       final bytes = newFields[field];
-      final unchanged =
-          current != null && current.length == 1 && _sameBytes(current.single.bytes, bytes);
-      if (undone != null && current == null && bytes == null && !stated.contains(field)) {
+      final unchanged = shown != null && _sameBytes(shown.bytes, bytes);
+      if (undone != null &&
+          !fields.containsKey(field) &&
+          bytes == null &&
+          !stated.contains(field)) {
         fields[field] = [ZenFieldVersion(undone.vector, undone.author, undone.atMillis, null)];
       } else if (settle || !unchanged) {
+        // A field with neither a version nor bytes reaches here only because it was stated.
         fields[field] = [version(bytes)];
       }
     }
@@ -398,9 +440,12 @@ final class ZenRecordSide {
 /// The versions of one field that survive a merge: every version not replaced by another, and,
 /// where all survivors hold the same value, that value once — two devices making the same change
 /// is not a conflict. Devices that merged such changes in another order can name another author
-/// and time for the one vector and value; the latest of them is kept, on every device. With a
-/// [policy], survivors holding different values merge to the policy's answer too, when it can
-/// read them.
+/// and time for the one vector and value; the latest of them is kept, on every device.
+///
+/// Two different values under one vector are what an earlier version of the store left behind: it
+/// folded a [policy]'s choice into a version at merge time, so a device that folded and one that
+/// did not can hold the same writes with different values. Neither replaces the other, so the
+/// policy picks one, the same on every device.
 @internal
 List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePolicy? policy]) {
   final survivors = <ZenFieldVersion>[];
@@ -415,21 +460,16 @@ List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePol
     final same = survivors.indexWhere((kept) => kept.vector == candidate.vector);
     if (same < 0) {
       survivors.add(candidate);
-    } else if (_sameBytes(survivors[same].bytes, candidate.bytes) &&
-        ZenRecordState._newestFirst(candidate, survivors[same]) < 0) {
-      survivors[same] = candidate;
+    } else if (_sameBytes(survivors[same].bytes, candidate.bytes)) {
+      if (ZenRecordState._newestFirst(candidate, survivors[same]) < 0) survivors[same] = candidate;
+    } else if (policy != null) {
+      survivors[same] = applyMergePolicy(policy, [survivors[same], candidate]) ?? survivors[same];
     }
   }
   if (survivors.length > 1 && survivors.every((v) => _sameBytes(v.bytes, survivors.first.bytes))) {
     final latest = ZenRecordState._latest(survivors);
     final joined = survivors.fold(const ZenVersionVector(), (vv, v) => vv.join(v.vector));
     return [ZenFieldVersion(joined, latest.author, latest.atMillis, latest.bytes)];
-  }
-  if (policy != null && survivors.length > 1) {
-    if (applyMergePolicy(policy, survivors) case final winner?) {
-      final joined = survivors.fold(const ZenVersionVector(), (vv, v) => vv.join(v.vector));
-      return [ZenFieldVersion(joined, winner.author, winner.atMillis, winner.bytes)];
-    }
   }
   return survivors;
 }

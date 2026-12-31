@@ -21,8 +21,10 @@ void main() {
     );
 
     /// The payload of a record whose field 1 lists [versions] in the order given.
-    Uint8List encoded(List<ZenFieldVersion> versions) =>
-        encodePayload(ZenRecordState('items', '1', {1: versions}), const {'phone': 'Phone'});
+    Uint8List encoded(List<ZenFieldVersion> versions) => encodePayload(
+      ZenRecordState('items', '1', policies: const {}, fields: {1: versions}),
+      const {'phone': 'Phone'},
+    );
 
     final cases = {
       'holding different values': [

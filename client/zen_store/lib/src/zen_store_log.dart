@@ -86,9 +86,9 @@ int _encodingOrder(ZenFieldVersion a, ZenFieldVersion b) {
 }
 
 /// Throws [FormatException] for anything that is not an encoded record. Device names found in it
-/// are added to [names].
+/// are added to [names]; the record reads its merge policies from [policies].
 @internal
-ZenRecordState decodeRecord(Object? raw, Map<String, String> names) {
+ZenRecordState decodeRecord(Object? raw, Map<String, String> names, ZenDeclaredPolicies policies) {
   if (raw is! Map<String, Object?>) throw const FormatException('a record is not an object');
   final collection = _string(raw['c'], 'a record has no collection');
   final id = _string(raw['i'], 'a record has no id');
@@ -96,7 +96,7 @@ ZenRecordState decodeRecord(Object? raw, Map<String, String> names) {
   if (rawFields is! Map<String, Object?>) {
     throw FormatException('record $collection:$id has no fields');
   }
-  final record = ZenRecordState(collection, id);
+  final record = ZenRecordState(collection, id, policies: policies);
   for (final entry in rawFields.entries) {
     final field = int.tryParse(entry.key);
     final rawVersions = entry.value;
@@ -122,9 +122,13 @@ Uint8List encodePayload(ZenRecordState record, Map<String, String> names) =>
 
 /// Throws [FormatException] for a payload this version cannot read, including a newer format.
 @internal
-ZenRecordState decodePayload(List<int> bytes, Map<String, String> names) {
+ZenRecordState decodePayload(
+  List<int> bytes,
+  Map<String, String> names,
+  ZenDeclaredPolicies policies,
+) {
   final json = decodeJson(bytes, 'a record');
-  return decodeRecord(json['record'], names);
+  return decodeRecord(json['record'], names, policies);
 }
 
 /// Parses a JSON object carrying `format`, refusing a newer one. Throws [FormatException].

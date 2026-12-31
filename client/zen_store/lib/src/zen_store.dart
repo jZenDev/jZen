@@ -35,7 +35,9 @@ import 'zen_sync_transport.dart';
 /// all of the batch.
 ///
 /// **Merging** never loses an edit without a person's say: edits to different fields merge,
-/// equal edits merge, anything else becomes a `ZenConflict` (see [ZenCollection.conflicts]).
+/// equal edits merge, anything else becomes a `ZenConflict` (see [ZenCollection.conflicts]) —
+/// except a field with a [ZenMergePolicy], whose values are all kept while the policy chooses
+/// the one shown.
 /// ADR-065 explains the design.
 final class ZenStore {
   static const int _shardCount = 64;
@@ -58,7 +60,7 @@ final class ZenStore {
   final String deviceName;
 
   final Map<ZenStoreKey, ZenRecordState> _records;
-  final Map<String, Map<int, ZenMergePolicy>> _policies = {};
+  final ZenDeclaredPolicies _policies;
   final Map<String, ZenPresence> _explicitPresence = {};
   final Set<String> _deviceOnly = {};
   final Map<ZenStoreKey, Uint8List> _transportData;
@@ -87,6 +89,7 @@ final class ZenStore {
     this._unsent,
     this._transportState,
     this._erasedEverywhere,
+    this._policies,
   ) : _shards = List.generate(_shardCount, (_) => <ZenStoreKey>{}) {
     for (final key in _records.keys) {
       _shards[_shardOf(key)].add(key);
@@ -148,13 +151,14 @@ final class ZenStore {
       }
       final records = <ZenStoreKey, ZenRecordState>{};
       final transportData = <ZenStoreKey, Uint8List>{};
+      final policies = <String, Map<int, ZenMergePolicy>>{};
       for (var shard = 0; shard < _shardCount; shard++) {
         final file = File(_shardPath(directory, shard));
         if (!await file.exists()) continue;
         final name = _shardName(shard);
         final json = decodeJson(await cipher.open(await file.readAsBytes(), name), name);
         for (final raw in json['records'] as List<Object?>? ?? const []) {
-          final record = decodeRecord(raw, names);
+          final record = decodeRecord(raw, names, policies);
           final key = ZenStoreKey(record.collection, record.id);
           records[key] = record;
           if ((raw as Map<String, Object?>)['s'] case final String data) {
@@ -177,6 +181,7 @@ final class ZenStore {
           unsent,
           transportState,
           erased,
+          policies,
         ),
       );
     } on FormatException catch (e, stack) {
@@ -212,10 +217,12 @@ final class ZenStore {
   /// A typed view of the collection [name] — lower-case letters, digits and `_`, starting with a
   /// letter — whose values are read back with [decode], the message's generated `fromBuffer`.
   ///
-  /// [mergePolicies] declares, by proto field number, which fields merge on their own when two
-  /// devices set them to different values ([ZenMergePolicy]). Declare the same policies on every
-  /// device and every launch: a collection already declared with different ones throws an
-  /// [ArgumentError], because two devices merging by different rules would not converge.
+  /// [mergePolicies] declares, by proto field number, which fields do not become a conflict when
+  /// two devices set them to different values ([ZenMergePolicy]). Declare the same policies on
+  /// every device and every launch, right after [open]: until a collection is declared, such a
+  /// field reads as a conflict ([conflictCount] counts it). A collection already declared with
+  /// different ones throws an [ArgumentError], because two devices choosing by different rules
+  /// would show different values.
   ///
   /// A proto3 field with implicit presence (a scalar or enum that is not `optional`) set to its
   /// default is stored as unset, since proto3 defines them as one value; the rule applies inside a
@@ -280,11 +287,9 @@ final class ZenStore {
         'the collection $name was already declared with different merge policies',
       );
     }
+    // Records read their policy from this map, so those already held follow it from here on.
     if (declared == null && mergePolicies.isNotEmpty) {
       _policies[name] = Map.unmodifiable(mergePolicies);
-      for (final record in recordsIn(name)) {
-        record.applyPolicies(mergePolicies);
-      }
     }
     return ZenCollection.internal(this, name, decode, _explicitPresence[name]!);
   }
@@ -360,7 +365,7 @@ final class ZenStore {
         final ZenRecordState theirs;
         try {
           key = ZenStoreKey.parse(item.name);
-          theirs = decodePayload(item.payload, names);
+          theirs = decodePayload(item.payload, names, _policies);
           if (theirs.collection != key.collection || theirs.id != key.id) {
             throw FormatException('the payload is record ${theirs.collection}:${theirs.id}');
           }
@@ -374,8 +379,7 @@ final class ZenStore {
         }
         final current = records[key];
         final merged = current?.copy() ?? theirs;
-        final policies = _policies[key.collection] ?? const <int, ZenMergePolicy>{};
-        if (current == null || merged.merge(theirs, policies: policies)) {
+        if (current == null || merged.merge(theirs)) {
           changed.add(key.collection);
         }
         records[key] = merged;
@@ -563,7 +567,7 @@ final class ZenStore {
       case ZenFailure(:final error):
         return ZenResult.err(error);
     }
-    final record = _records[key]?.copy() ?? ZenRecordState(collection, id);
+    final record = _records[key]?.copy() ?? ZenRecordState(collection, id, policies: _policies);
     record.write(deviceId, _now(), plan.$1, settle: settle, stated: stated, declared: declared);
     final records = {..._records, key: record};
     final syncs = !_deviceOnly.contains(collection);
@@ -640,7 +644,8 @@ final class ZenStore {
       final touched = <int>{};
       final collections = <String>{};
       for (final (key, fields, operation) in plan) {
-        final record = _records[key]?.copy() ?? ZenRecordState(key.collection, key.id);
+        final record =
+            _records[key]?.copy() ?? ZenRecordState(key.collection, key.id, policies: _policies);
         record.write(deviceId, at, fields, stated: operation.stated, declared: operation.declared);
         records[key] = record;
         if (!_deviceOnly.contains(key.collection)) unsent.add(key.name);

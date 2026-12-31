@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import 'package:zen_store/src/zen_merge_policy.dart';
 import 'package:zen_store/src/zen_proto_fields.dart';
 import 'package:zen_store/src/zen_record_state.dart';
+import 'package:zen_store/src/zen_store_log.dart';
 import 'package:zen_store/testing.dart';
 import 'package:zen_store/zen_store.dart';
 
@@ -326,6 +327,57 @@ void main() {
     test('a sub-field number below 1 is refused', () async {
       final a = await device('a');
       expect(() => resets(a.$1, p: const {2: ZenMergePolicy.earliestBy(0)}), throwsArgumentError);
+    });
+
+    test('writing back a value stored before presence was normalised is not an edit', () async {
+      // Field 2 as an earlier version stored it, with the sub-field `by` written as empty.
+      final asStored = Uint8List.fromList([0x12, 0x04, 0x0a, 0x00, 0x10, 0x05]);
+      ZenFieldVersion version(Map<String, int> vector, Uint8List bytes) =>
+          ZenFieldVersion(ZenVersionVector(vector), vector.keys.last, 1, bytes);
+      ZenIncomingRecord record(Map<String, int> existence, List<ZenFieldVersion> revoked) =>
+          ZenIncomingRecord(
+            'resets:1',
+            encodePayload(
+              ZenRecordState(
+                'resets',
+                '1',
+                policies: const {},
+                fields: {
+                  existenceField: [version(existence, Uint8List(0))],
+                  2: revoked,
+                },
+              ),
+              const {},
+            ),
+            null,
+          );
+      Uint8List stored(int atMs) => splitFields(Reset(revoked: by('b', atMs)).writeToBuffer())[2]!;
+      final a = await device('a');
+      final store = a.$1;
+      final held = resets(store);
+      await store.receive([
+        record(
+          {'x': 1, 'y': 1},
+          [
+            version({'x': 1}, asStored),
+            version({'y': 1}, stored(7)),
+          ],
+        ),
+      ]);
+      final shown = held.get('1').dataOrNull!;
+      expect(shown.revoked.atMs, 5);
+
+      await held.put('1', shown..name = 'seen');
+      // The device that wrote 5 now says 9: its 5 is replaced, and the 7 is still there.
+      await store.receive([
+        record(
+          {'x': 2, 'y': 1},
+          [
+            version({'x': 2}, stored(9)),
+          ],
+        ),
+      ]);
+      expect(held.get('1').dataOrNull!.revoked.atMs, 7);
     });
 
     group('reading the group', () {

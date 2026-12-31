@@ -94,8 +94,9 @@ noticeable launch past tens of thousands.
   *alongside* it. Wall-clock time is shown to the person and never used to decide.
 - **Merged on their own:** edits to different fields of one record; the same value set on two
   devices; anything edited after seeing the other device's change.
-- **A conflict, for the person:** one field set to different values on two devices, or a delete on
-  one device against an edit on another that never saw it.
+- **A conflict, for the person:** one field set to different values on two devices, unless it has a
+  [merge policy](#-same-intent-different-times), or a delete on one device against an edit on
+  another that never saw it.
 
 ## 🧪 Developing sync without an Apple account
 
@@ -129,7 +130,7 @@ could give to "which time?". Declare it per collection:
 final resets = store.collection('resets', Reset.fromBuffer, mergePolicies: {
   4: ZenMergePolicy.earliest,   // revoked_at: a timestamp or integer
   5: ZenMergePolicy.latest,     // last_seen_at
-  6: ZenMergePolicy.or,         // is_read: true if any device set it
+  6: ZenMergePolicy.or,         // is_read: true if any write not yet replaced set it
 });
 ```
 
@@ -146,11 +147,19 @@ A side that cleared the message, or a version whose ordering sub-field is unset 
 a conflict. When two versions tie on the sub-field, the later write and then the device id decide —
 read from the versions alone, so every device agrees.
 
-A policy reads only the two **values**, never the write order, the device or the clock label, so
-every device ends with the same answer in any arrival order; it is not a last-writer-wins rule. A
-side that cleared a timestamp (or a value the policy cannot read) is a different intent and stays a
-conflict. Declare the same policies on every device and every launch — declaring a collection twice
-with different ones throws.
+The policy chooses **when the record is read**. Every value stays stored, on every device, until a
+later write replaces it, and a replaced value is out of the choice. So a shown value can go back
+after a sync: `is_read` set on one device and then cleared by a device that had seen it reads
+`false`, even where it showed `true` a moment earlier. `or` means "true if any write not yet
+replaced set it". Writing back the value the policy shows is not an edit of that field.
+
+A policy reads only the **values**, never the write order, the device or the clock label; it is not
+a last-writer-wins rule. Devices that have exchanged their records show the same answer. Before that,
+two that received the same writes in a different order can differ, because equal values written on
+two devices are stored as one version when the two meet. A side that cleared a timestamp (or a value
+the policy cannot read) is a different intent and stays a conflict. Declare the same policies on
+every device and every launch, right after opening the store: until a collection is declared, its
+differing values read as conflicts. Declaring a collection twice with different policies throws.
 
 ## ⚖️ Conflicts
 
@@ -168,7 +177,9 @@ for (final conflict in accounts.conflicts().dataOrNull!) {
 **`sides` is complete, and is not one per device** (ADR-089). Between them the sides hold every
 surviving value of every field in `conflict.fields`, every delete, and every edit a delete had not
 seen (save a field left empty that a later write of the record had seen, which gets no side of its
-own); devices holding the same state answer the same sides. Usually each device has one. It has
+own). A field with a [merge policy](#-same-intent-different-times) counts only the policy's choice
+among those edits, so another of them may get no side, and a side shows that field as the record
+reads it. Devices holding the same state answer the same sides. Usually each device has one. It has
 several when:
 
 - two devices wrote the same value, one merged them into a single version under the other's name,

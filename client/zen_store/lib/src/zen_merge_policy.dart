@@ -5,7 +5,11 @@ import 'package:meta/meta.dart';
 import 'zen_proto_fields.dart';
 import 'zen_record_state.dart';
 
-/// How two devices' *different* values of one field merge without asking a person.
+/// How two devices' *different* values of one field are settled without asking a person.
+///
+/// Both values are kept, and the policy chooses the one the record shows each time it is read. A
+/// later write that replaces one of them takes it out of the choice, so a shown value can go back
+/// once that write arrives.
 ///
 /// By default any two different values a field was set to on two devices — neither device having
 /// seen the other's write — are a `ZenConflict`. That is the right default and the wrong question
@@ -15,10 +19,10 @@ import 'zen_record_state.dart';
 /// give. A policy declares that, per field, in `ZenStore.collection(mergePolicies:)`.
 ///
 /// Every policy is a pure function of the **values** involved — never of which write arrived first,
-/// which device wrote it, or its wall-clock label. So all devices that have read the same writes
-/// hold the same result whatever order they read them in, and a policy can never act as a
-/// last-writer-wins shortcut. A policy merges only what it can read: a field it cannot decode, or a
-/// side that left the field unset where the policy needs a value, stays a conflict for a person.
+/// which device wrote it, or its wall-clock label. So devices that hold the same versions show the
+/// same result, and a policy can never act as a last-writer-wins shortcut. A policy merges only
+/// what it can read: a field it cannot decode, or a side that left the field unset where the policy
+/// needs a value, stays a conflict for a person.
 ///
 /// **A group** — a time together with who recorded it — is a nested message field. [earliestBy]
 /// and [latestBy] order its versions by one sub-field and keep the *whole* winning version, so the
@@ -34,8 +38,8 @@ final class ZenMergePolicy {
   /// conflict rule as [earliest].
   static const latest = ZenMergePolicy._(_Rule.latest, null);
 
-  /// True if any side set a `bool` field to true. Proto3 does not write `false`, so a side that
-  /// merely holds the default counts as false.
+  /// True if any write not yet replaced set a `bool` field to true. Proto3 does not write
+  /// `false`, so a side that merely holds the default counts as false.
   static const or = ZenMergePolicy._(_Rule.or, null);
 
   final _Rule _rule;

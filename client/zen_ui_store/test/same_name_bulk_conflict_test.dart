@@ -5,6 +5,7 @@ import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
 import 'support/devices_fixture.dart';
+import 'support/tap_and_write.dart';
 
 /// Two devices a person named alike, settled many records at a time: each is told apart on the
 /// list row, in the intro and on its button, called the same thing everywhere, and a button keeps
@@ -45,13 +46,8 @@ void main() {
     home: ZenConflictsScreen(store: fixture[from], sources: [fixture.source(from)]),
   );
 
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target, {int writes = 1}) =>
+      tapAndWaitForWrites(tester, target, fixture.stores.values, writes: writes);
 
   testWidgets('from the third device, the row, the intro and both buttons tell the phones apart', (
     tester,
@@ -83,7 +79,7 @@ void main() {
     expect(find.text("Keep iPhone #1's version for all 2"), findsOneWidget);
     expect(find.text("Keep iPhone #2's version for all 2"), findsOneWidget);
 
-    await tapAndWrite(tester, find.text("Keep $a's version for all 2"));
+    await tapAndWrite(tester, find.text("Keep $a's version for all 2"), writes: 2);
     await tester.runAsync(fixture.syncAll);
     for (final id in ['r1', 'r2']) {
       expect(fixture.items('mac').get(id).dataOrNull?.version, 'A-$id');
@@ -109,7 +105,7 @@ void main() {
     expect(find.text("Keep this device's version ($mine) for all 2"), findsOneWidget);
     expect(find.text("Keep $other's version for all 2"), findsOneWidget);
 
-    await tapAndWrite(tester, find.text("Keep $other's version for all 2"));
+    await tapAndWrite(tester, find.text("Keep $other's version for all 2"), writes: 2);
     await tester.runAsync(fixture.syncAll);
     for (final device in ['phone A', 'phone B', 'mac']) {
       for (final id in ['r1', 'r2']) {
@@ -125,7 +121,7 @@ void main() {
     await tester.tap(find.textContaining('Settle all 2'));
     await tester.pumpAndSettle();
 
-    await tapAndWrite(tester, find.text("Keep this device's version ($mine) for all 2"));
+    await tapAndWrite(tester, find.text("Keep this device's version ($mine) for all 2"), writes: 2);
     await tester.runAsync(fixture.syncAll);
     for (final id in ['r1', 'r2']) {
       expect(fixture.items('mac').get(id).dataOrNull?.version, 'B-$id');

@@ -5,6 +5,7 @@ import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
 import 'support/devices_fixture.dart';
+import 'support/tap_and_write.dart';
 
 void main() {
   late DevicesFixture fixture;
@@ -37,13 +38,8 @@ void main() {
     home: ZenConflictsScreen(store: fixture['My iPhone'], sources: [fixture.source('My iPhone')]),
   );
 
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target, {required int writes}) =>
+      tapAndWaitForWrites(tester, target, fixture.stores.values, writes: writes);
 
   Future<void> openBulk(WidgetTester tester) async {
     await tester.pumpWidget(list());
@@ -94,7 +90,11 @@ void main() {
     await setUp(tester);
     await openBulk(tester);
 
-    await tapAndWrite(tester, find.text("Keep this device's version (My iPhone) for all 3"));
+    await tapAndWrite(
+      tester,
+      find.text("Keep this device's version (My iPhone) for all 3"),
+      writes: 3,
+    );
     await tester.runAsync(fixture.syncAll);
 
     for (final device in ['My iPhone', 'Work Mac']) {
@@ -114,7 +114,7 @@ void main() {
     await setUp(tester);
     await openBulk(tester);
 
-    await tapAndWrite(tester, find.text("Keep Work Mac's version for all 3"));
+    await tapAndWrite(tester, find.text("Keep Work Mac's version for all 3"), writes: 3);
     await tester.runAsync(fixture.syncAll);
 
     for (final id in ['r1', 'r2', 'r3']) {
@@ -134,7 +134,7 @@ void main() {
     expect(find.text('Left for you (2)'), findsOneWidget);
     expect(find.text('Record r5'), findsOneWidget);
 
-    await tapAndWrite(tester, find.text("Keep Work Mac's version for all 3"));
+    await tapAndWrite(tester, find.text("Keep Work Mac's version for all 3"), writes: 3);
     await tester.runAsync(fixture.syncAll);
 
     expect(fixture['My iPhone'].conflictCount, 2);
@@ -157,7 +157,12 @@ void main() {
         ),
       ),
     );
-    await tapAndWrite(tester, find.text("Keep this device's version (My iPhone) for all 3"));
+    // Three writes are asked for; the one for r2 is refused.
+    await tapAndWrite(
+      tester,
+      find.text("Keep this device's version (My iPhone) for all 3"),
+      writes: 3,
+    );
 
     expect(
       find.text(

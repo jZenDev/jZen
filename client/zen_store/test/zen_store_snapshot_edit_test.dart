@@ -148,6 +148,20 @@ void main() {
     expect(items(b).get('r').dataOrNull?.name, 'Later');
   });
 
+  test("an own write made after another device's value arrived stands beside the edit", () async {
+    final (a, b) = await shared();
+    final opened = shown(a);
+    await items(b).put('r', Api(name: 'Theirs', version: 'v'));
+    await send(b, a);
+    await items(a).update('r', (record) => record.name = 'OwnLater');
+
+    await items(a).edit(opened, opened.value.deepCopy()..name = 'Mine');
+
+    expect(names(a), {'Mine', 'OwnLater'});
+    await send(a, b);
+    expect(names(b), {'Mine', 'OwnLater'});
+  });
+
   test("an own write of another field does not count another device's value as seen", () async {
     final (a, b) = await shared();
     final opened = shown(a);
@@ -290,6 +304,8 @@ void main() {
       await send(a, b);
       expect(b.conflictCount, 0);
       expect(items(b).get('r').errorOrNull, isA<ZenNotFoundError>());
+      // The deleting device keeps no more of the record than the one that received the delete.
+      expect(b.outgoing('items:r')!.payload, a.outgoing('items:r')!.payload);
     });
 
     test('a record deleted or in conflict by then is left as it is', () async {

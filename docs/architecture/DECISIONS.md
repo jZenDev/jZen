@@ -25,10 +25,13 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
   `ZenCollection.edit(opened, value)` writes what a person changed from it: each field where
   `value` differs from the snapshot.
 - **Each such field is versioned as having seen what the snapshot had seen, not what the record
-  holds when the write runs.** This device's own writes count as seen. A field that another device
-  wrote after the snapshot, to another value, is then a `ZenConflict` on every device, settled like
-  any other. An equal value, or a field the field's merge policy chooses for, merges as it would
-  between devices.
+  holds when the write runs.** A field that another device wrote after the snapshot, to another
+  value, is then a `ZenConflict` on every device, settled like any other. An equal value, or a
+  field the field's merge policy chooses for, merges as it would between devices.
+- **This device's own writes made since the snapshot count as seen, up to the first one made after
+  another device's write to the record had arrived.** Such a write had seen that one, so a
+  version that has not seen it cannot cover it: it stands beside the edit, as a conflict between
+  two sides of one device where the values differ. It asks more than needed and loses nothing.
 - **Fields the person left alone are not written**, so what arrived for them stays.
 - **`ZenCollection.deleteShown(opened)` deletes on the same terms.** A change that arrived since
   the snapshot was not seen by the delete, so the record is left in delete conflict.

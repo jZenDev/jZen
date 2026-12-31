@@ -396,11 +396,12 @@ final class ZenRecordState {
   /// then: of the fields in [changed], each with its bytes from [newFields] (none for one the
   /// person cleared), or of a delete, when [newFields] is null.
   ///
-  /// What it writes has seen what [seen] had and this device's own writes, and nothing else that
-  /// arrived since. So it merges with what the record holds now as another device's write would.
-  /// It replaces what was shown and stands beside what was not: for a field, a conflict where the
-  /// values differ and no merge policy chooses; for a delete, a delete conflict. A write of
-  /// fields leaves the others, and whether the record exists, alone.
+  /// What it writes has seen what [seen] had, and counts past this device's own writes, so it
+  /// covers those of them that had seen nothing newer from another device. It has seen nothing
+  /// else that arrived since. So it merges with what the record holds now as another device's
+  /// write would. It replaces what was shown and stands beside what was not: for a field, a
+  /// conflict where the values differ and no merge policy chooses; for a delete, a delete
+  /// conflict. A write of fields leaves the others, and whether the record exists, alone.
   void writeFrom(
     ZenRecordState seen,
     String device,

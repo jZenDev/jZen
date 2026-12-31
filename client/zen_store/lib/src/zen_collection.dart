@@ -205,7 +205,11 @@ final class ZenCollection<T extends GeneratedMessage> {
   /// the time they save. So where another device's value for one of them arrived in between, and
   /// differs, the record is left in conflict ([conflicts]) with both, on every device — unless
   /// the field's merge policy chooses. The fields the person left alone are not written, so what
-  /// arrived for them stays. This device's own writes made in between are replaced.
+  /// arrived for them stays.
+  ///
+  /// A write this device made in between is replaced too, unless it was made after another
+  /// device's write to the record had arrived: it had seen that write, so it is not covered
+  /// either, and stands beside the edit as a conflict where the two values differ.
   ///
   /// Use this for a form. [put] and [update] write over whatever is stored when they run, as if
   /// it had been seen, which is right only for a value the program works out from it.

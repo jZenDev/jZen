@@ -7,6 +7,7 @@ import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
 import 'support/devices_fixture.dart';
+import 'support/tap_and_write.dart';
 
 /// A choice is refused only for the reason given: a record that has not changed is saved whatever
 /// it holds, and a write that fails is reported as a failure, not as someone else's choice.
@@ -15,13 +16,8 @@ void main() {
 
   tearDown(() async => fixture.dispose());
 
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target) =>
+      tapAndWaitForWrites(tester, target, fixture.stores.values);
 
   void tall(WidgetTester tester) {
     tester.view.physicalSize = const Size(800, 3000);

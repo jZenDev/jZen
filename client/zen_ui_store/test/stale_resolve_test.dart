@@ -6,6 +6,7 @@ import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
 import 'support/devices_fixture.dart';
+import 'support/tap_and_write.dart';
 
 /// A choice is saved only against the versions the person was shown: whatever arrives after the
 /// screen was drawn is never replaced unseen.
@@ -47,13 +48,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target) =>
+      tapAndWaitForWrites(tester, target, fixture.stores.values);
 
   Finder keep(String version, {String label = 'Keep this version'}) => find.descendant(
     of: find.ancestor(of: find.text(version), matching: find.byType(ZenConflictSideCard)),

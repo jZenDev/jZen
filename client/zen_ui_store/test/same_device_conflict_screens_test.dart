@@ -6,6 +6,7 @@ import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
 import 'support/devices_fixture.dart';
+import 'support/tap_and_write.dart';
 
 /// A conflict with two versions under one device's name: both are shown, told apart, and can be
 /// chosen, and a choice for many records leaves such a record to the person.
@@ -54,13 +55,8 @@ void main() {
     home: ZenConflictsScreen(store: fixture['Work Mac'], sources: [fixture.source('Work Mac')]),
   );
 
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target, {int writes = 1}) =>
+      tapAndWaitForWrites(tester, target, fixture.stores.values, writes: writes);
 
   testWidgets('the list names the device once and says it has two versions', (tester) async {
     await setUp(tester);
@@ -171,7 +167,7 @@ void main() {
     expect(find.text('Left for you (1)'), findsOneWidget);
     expect(find.textContaining('more than one version from one device'), findsOneWidget);
 
-    await tapAndWrite(tester, find.text("Keep My iPhone's version for all 2"));
+    await tapAndWrite(tester, find.text("Keep My iPhone's version for all 2"), writes: 2);
     await tester.runAsync(fixture.syncAll);
 
     for (final id in ['r2', 'r3']) {

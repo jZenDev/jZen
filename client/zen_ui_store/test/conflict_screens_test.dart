@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zen_ui_store/zen_ui_store.dart';
 
 import 'support/conflict_fixture.dart';
+import 'support/tap_and_write.dart';
 
 void main() {
   late ConflictFixture fixture;
@@ -23,14 +24,8 @@ void main() {
     ),
   );
 
-  /// A tap whose handler writes to disk, which needs real time to finish.
-  Future<void> tapAndWrite(WidgetTester tester, Finder target) async {
-    await tester.runAsync(() async {
-      await tester.tap(target);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
-  }
+  Future<void> tapAndWrite(WidgetTester tester, Finder target) =>
+      tapAndWaitForWrites(tester, target, [fixture.mac, fixture.phone]);
 
   testWidgets('the banner says how many choices wait, and takes no space when none do', (
     tester,

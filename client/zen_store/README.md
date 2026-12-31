@@ -268,6 +268,9 @@ await records.put(id, edited, expect: (current) =>
     current == null ? const ZenNotFoundError('The record was deleted.') : null);
 ```
 
+That guards against a delete, not against another device's edit: the `put` still counts whatever is
+stored as seen. Save what a person typed into a form with `edit`, below.
+
 To change some fields and keep the rest, use `update`, not a `get` followed by `put`: the record
 `put` is given was read outside the turn, so what a sync or another write queued in between would be
 written over as this device's own newer edit. `update` hands your change the record as it stands in
@@ -279,7 +282,10 @@ await records.update(id, (record) => record.note = 'New note');
 
 The change must be synchronous: what it sets after an `await` is not saved. `ZenBatch` has no
 `update`, so in a batch use `put`, with an `expect` that refuses when the stored record is no longer
-the one you started from.
+the one you started from. It has no `edit` or `deleteShown` either (below), so a form saved or
+deleted through a batch needs the same `expect`, on `put` or `delete`: without it, another device's
+change that arrived while the form was open is lost unasked. With it the whole batch is refused, and
+no conflict is recorded.
 
 `update` is for a value the program works out: its write counts as having seen all that is stored.
 For a form a person fills in, that is not true. A sync can bring another device's value while the

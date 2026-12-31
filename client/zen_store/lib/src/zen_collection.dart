@@ -38,6 +38,11 @@ final class ZenCollection<T extends GeneratedMessage> {
   @internal
   Map<int, Uint8List> fieldsOf(T value) => splitMessage(value, _explicitPresence);
 
+  /// Every field number of [value]'s message, which a write bringing a deleted record back speaks
+  /// for ([ZenRecordState.write]).
+  @internal
+  Set<int> declaredFields(T value) => value.info_.fieldInfo.keys.toSet();
+
   /// An unchangeable copy of [stated], taken when the write is asked for, not when it runs.
   /// Throws an [ArgumentError] for a number that is not a field of [value]'s message.
   @internal
@@ -164,12 +169,19 @@ final class ZenCollection<T extends GeneratedMessage> {
     final absent = statedFields(value, stated);
     if (invalidId(id) case final error?) return Future.value(ZenResult.err(error));
     final fields = fieldsOf(value);
+    final declared = declaredFields(value);
     final check = checkFor(expect);
-    return _store.write<T>(name, id, (current) {
-      if (current != null && current.isInConflict) return ZenResult.err(_inConflict(id));
-      if (check?.call(current) case final error?) return ZenResult.err(error);
-      return ZenResult.ok((reconcile(fields, current), value));
-    }, stated: absent);
+    return _store.write<T>(
+      name,
+      id,
+      (current) {
+        if (current != null && current.isInConflict) return ZenResult.err(_inConflict(id));
+        if (check?.call(current) case final error?) return ZenResult.err(error);
+        return ZenResult.ok((reconcile(fields, current), value));
+      },
+      stated: absent,
+      declared: declared,
+    );
   }
 
   /// Deletes the record [id] and returns what it held, or a [ZenNotFoundError] if there is none.
@@ -233,20 +245,27 @@ final class ZenCollection<T extends GeneratedMessage> {
     ZenError? Function(ZenConflict<T> current)? expect,
   }) {
     final fields = value == null ? null : fieldsOf(value);
-    return _store.write<T?>(name, id, (current) {
-      if (current == null || !current.isInConflict) {
-        return ZenResult.err(ZenValidationError('$name/$id has no conflict to resolve.'));
-      }
-      if (expect != null) {
-        switch (_conflict(current)) {
-          case ZenSuccess(:final data):
-            if (expect(data) case final error?) return ZenResult.err(error);
-          case ZenFailure(:final error):
-            return ZenResult.err(error);
+    final declared = value == null ? const <int>{} : declaredFields(value);
+    return _store.write<T?>(
+      name,
+      id,
+      (current) {
+        if (current == null || !current.isInConflict) {
+          return ZenResult.err(ZenValidationError('$name/$id has no conflict to resolve.'));
         }
-      }
-      return ZenResult.ok((fields, value));
-    }, settle: true);
+        if (expect != null) {
+          switch (_conflict(current)) {
+            case ZenSuccess(:final data):
+              if (expect(data) case final error?) return ZenResult.err(error);
+            case ZenFailure(:final error):
+              return ZenResult.err(error);
+          }
+        }
+        return ZenResult.ok((fields, value));
+      },
+      settle: true,
+      declared: declared,
+    );
   }
 
   /// Fires whenever this collection's contents or conflicts change, by a local write or a sync.

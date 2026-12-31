@@ -341,7 +341,7 @@ void main() {
               ZenRecordState(
                 'resets',
                 '1',
-                declared: const {},
+                policies: const {},
                 fields: {
                   existenceField: [version(existence, Uint8List(0))],
                   2: revoked,

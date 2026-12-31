@@ -382,7 +382,10 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   left unset when a record is created carries no version, so a value another device gave it on its
   own is taken unasked; where "empty" is itself a fact, the write names the field in `stated:`
   (`ZenCollection.put`, `ZenBatch.put`), which versions it as empty, so that the two conflict
-  unless the field's merge policy settles them. A
+  unless the field's merge policy settles them. A record written again after a delete versions
+  every field of the message it leaves unset and holds no version of (and does not state) with the
+  delete's own version vector, so a value the delete had seen cannot merge back, and a value set
+  without seeing the delete conflicts unless a merge policy settles it (ADR-102). A
   conflicted record is still readable, refuses `put`/`delete`, and is settled only by `resolve`.
   Its sides hold every version in dispute, so one device can have several (ADR-089), except that a
   field with a merge policy counts only the policy's choice among the edits a delete had not seen

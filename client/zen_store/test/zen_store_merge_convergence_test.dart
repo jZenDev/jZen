@@ -241,7 +241,7 @@ void main() {
           ZenRecordState(
             'entries',
             '1',
-            declared: const {},
+            policies: const {},
             fields: {
               existenceField: [ZenFieldVersion(joined, 'a', 1, Uint8List(0))],
               field: [ZenFieldVersion(joined, 'a', 1, splitFields(value.writeToBuffer())[field])],
@@ -263,4 +263,104 @@ void main() {
       });
     });
   }
+
+  group('a merge policy on a record written again after a delete', () {
+    ZenCollection<Field> entries(ZenStore store) => store.collection(
+      'entries',
+      Field.fromBuffer,
+      mergePolicies: {3: ZenMergePolicy.latest, 8: ZenMergePolicy.or},
+    );
+
+    Future<(ZenStore, ZenStore)> pair() async {
+      final a = await device('a');
+      final b = await device('b');
+      entries(a);
+      entries(b);
+      await entries(a).put('1', Field(name: 'x'));
+      await send(a.outgoing('entries:1')!, b);
+      return (a, b);
+    }
+
+    Future<void> writeAgain(ZenStore store) async {
+      await entries(store).delete('1');
+      await entries(store).put('1', Field(name: 'x'));
+    }
+
+    for (final bFirst in [false, true]) {
+      final order = bFirst ? 'B' : 'A';
+
+      test('or keeps a flag set without seeing the delete, $order sending first', () async {
+        final (a, b) = await pair();
+        await entries(b).put('1', Field(name: 'x', packed: true));
+        await writeAgain(a);
+
+        await (bFirst ? settle(b, a) : settle(a, b));
+
+        for (final store in [a, b]) {
+          expect(entries(store).conflicts().dataOrNull, isEmpty);
+          expect(entries(store).get('1').dataOrNull, Field(name: 'x', packed: true));
+        }
+      });
+
+      test('latest leaves it to a person, $order sending first', () async {
+        final (a, b) = await pair();
+        await entries(b).put('1', Field(name: 'x', number: 5));
+        await writeAgain(a);
+
+        await (bFirst ? settle(b, a) : settle(a, b));
+
+        for (final store in [a, b]) {
+          final conflict = entries(store).conflicts().dataOrNull!.single;
+          expect(conflict.fields, {3});
+          expect(conflict.sides.map((side) => side.value!.number), unorderedEquals([0, 5]));
+        }
+      });
+    }
+
+    test('no value the delete had seen comes back from a device holding only one', () async {
+      final (a, b) = await pair();
+      final c = await device('c');
+      entries(c);
+      // Two versions of the flag made apart: A set and cleared it, B set it.
+      await entries(a).put('1', Field(name: 'x', packed: true));
+      await entries(a).put('1', Field(name: 'x'));
+      await entries(b).put('1', Field(name: 'x', packed: true));
+      await send(b.outgoing('entries:1')!, c);
+      await send(b.outgoing('entries:1')!, a);
+      await writeAgain(a);
+
+      await settle(a, c);
+
+      for (final store in [a, c]) {
+        expect(entries(store).conflicts().dataOrNull, isEmpty);
+        expect(entries(store).get('1').dataOrNull, Field(name: 'x'));
+      }
+    });
+
+    test('a delete conflict offers an edit the policy would pass over for an empty field', () {
+      // A deleted and wrote the record again, leaving the flag empty; B set it to an explicit
+      // false, which `or` ranks level with empty, earlier; C deleted, seeing neither.
+      final base = const ZenVersionVector().bump('a');
+      final deleted = base.bump('a');
+      final record = ZenRecordState(
+        'entries',
+        '1',
+        policies: const {
+          'entries': {8: ZenMergePolicy.or},
+        },
+        fields: {
+          existenceField: [
+            ZenFieldVersion(base.bump('c'), 'c', 30, null),
+            ZenFieldVersion(deleted.bump('a'), 'a', 20, Uint8List(0)),
+          ],
+          8: [
+            ZenFieldVersion(deleted, 'a', 15, null),
+            ZenFieldVersion(base.bump('b'), 'b', 10, Uint8List.fromList([0x40, 0])),
+          ],
+        },
+      );
+
+      expect(record.conflictSides.map((side) => side.author), unorderedEquals(['a', 'b', 'c']));
+    });
+  });
 }

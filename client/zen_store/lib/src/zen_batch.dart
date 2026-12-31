@@ -47,6 +47,7 @@ final class ZenBatch {
         id,
         collection.fieldsOf(value),
         collection.statedFields(value, stated),
+        collection.declaredFields(value),
         collection.checkFor(expect),
         collection.reconcile,
       ),
@@ -67,6 +68,7 @@ final class ZenBatch {
         collection.name,
         id,
         null,
+        const {},
         const {},
         collection.checkFor(expect),
         null,
@@ -97,6 +99,9 @@ final class ZenBatchOperation {
   /// The fields this write speaks for even when they are absent ([ZenCollection.put]).
   final Set<int> stated;
 
+  /// Every field of the message written ([ZenCollection.declaredFields]); empty for a delete.
+  final Set<int> declared;
+
   /// The application's precondition, run against the record as it stands when the batch runs.
   final ZenError? Function(ZenRecordState? current)? check;
 
@@ -111,6 +116,7 @@ final class ZenBatchOperation {
     this.id,
     this.fields,
     this.stated,
+    this.declared,
     this.check,
     this.reconcile,
   );

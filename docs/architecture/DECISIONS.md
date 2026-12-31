@@ -39,11 +39,60 @@ Keeping the fold and letting the policy settle two values under one vector. It i
 ### Consequence
 
 - A shown value can go back after a sync brings a write that replaced one of the values behind it: `true` to `false` under `or`.
+- With ADR-102, a field left empty by writing a deleted record again is one of the values a policy chooses among. `or` takes a `true` set without seeing the delete; `earliest` and `latest` cannot read an empty side, so there it is a conflict. In a delete conflict, what is part of a write is left out before the policy chooses, so it cannot stand in for an edit that was made.
 - Policies are declared right after the store is opened. Until then a field with several values reads as a conflict, on every launch rather than once.
 - Two devices that wrote the same value can still be held as one version (the store's rule for equal values), and that version stays until a write has seen it, even if each of the two writes was replaced on its own. So two devices that received the same writes in a different order can show different values until they exchange records; then they converge.
 - An application on an earlier version still folds what it merges. Updated devices accept what it folded, so until it is updated a replaced value can still win.
 - It takes a record it receives for the first time as it arrives, so a field with two values shows there as a conflict and refuses writes until the application restarts or receives the record again (the recovery is read from the code, not tested). A format bump would replace this with refusing every newer record, which is worse.
 - Verified: `zen_store`'s suite, including `zen_store_merge_convergence_test.dart`, which fails on the earlier code. Random merge histories run outside the repository diverged 105 times in 300,000 on the earlier logic and never on this one, with or without one device still on the earlier logic.
+
+---
+
+## ADR-102 — A record written again after a delete holds its empty fields under the delete's version
+
+**Date:** 2026-12-30. **Status:** accepted. **Refines:** ADR-065, ADR-089.
+
+### Decision
+
+- **A write that brings a deleted record back versions the fields it leaves empty.** This is a
+  `put` or `ZenBatch.put` over a delete, or a `resolve` that keeps the record in a delete conflict.
+  It applies to each field the message declares that the write leaves absent, does not name in
+  `stated:`, and holds no version of.
+- **That version is the delete's, not the write's**: the delete's version vector, author and time,
+  with no value. It replaces what the delete had seen and nothing else. A value set without having
+  seen the delete is a conflict with it, unless the field's merge policy settles the two.
+- **It gets no side of its own for being an edit a delete had not seen.** Where two deletes were
+  made apart, one delete has not seen the other's empty fields. A conflict's sides leave out an
+  empty version that the writes saying the record exists had seen between them. Where its field is
+  itself in dispute, it is a side like any other version, under the deleter's name.
+- **No format change.** It is an ordinary empty version, as clearing a field leaves.
+
+### What this supersedes, and why
+
+- **"an edit that *replaces* another — its author had seen it — from one made *alongside* it"**
+  (ADR-065) → **refined: the replacement outlasts a delete and a second write.** *Why:* a delete
+  drops the record's field versions. A field the new write left unset then had no version, so a
+  value the delete had seen, still held by another device, merged back in without asking.
+- **"every delete, and every edit a delete had not seen (clearing a field is such an edit)"**
+  (ADR-089) → **changed for one case: the empty version above, when its field is not in dispute.**
+  *Why:* it records what a delete removed, not something a person did apart from that delete.
+  Counting it would give a device that only deleted a value side as well.
+- **Rejected: versioning the empty fields with the new write's vector.** Two devices writing the
+  record again after one delete would each claim to have emptied the field, so a value one of them
+  set would conflict with the other's silence, unlike a record two devices create. It would also
+  make a person choose between an empty field and a value the other device wrote knowing of the
+  delete, on the strength of a field its author never touched. With the delete's version, every
+  such write produces the same one.
+
+### Consequence
+
+- A field the message does not declare, set by a newer version of the application, is not
+  covered: its old value can still merge back.
+- A record written again before this change holds no such versions and is not repaired, and, read
+  from the code, a device on an earlier build still writes none.
+- `test/zen_store_recreate_test.dart` in `zen_store` covers `put`, `ZenBatch.put` and a `resolve`
+  that keeps the record, through `ZenFolderCloud` and `receive`. **Not verified:** anything through
+  CloudKit or a shared folder on devices.
 
 ---
 

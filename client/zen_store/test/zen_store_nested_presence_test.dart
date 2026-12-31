@@ -370,6 +370,28 @@ void main() {
     expect(merged.reminder.leadDays, 3);
   });
 
+  test('the same through update', () async {
+    final a = await device('a');
+    final b = await device('b');
+    final old = Plan(name: 'n', reminder: Reminder(enabled: false, leadDays: 2));
+    await a.$1.write<void>(
+      'plans',
+      'p',
+      (_) => ZenResult.ok((splitFields(old.writeToBuffer()), null)),
+    );
+    await syncAll([a, b]);
+
+    expect((await plans(b.$1).update('p', (plan) => plan.setField(1, 'm'))).errorOrNull, isNull);
+    await plans(a.$1).put('p', Plan(name: 'n', reminder: Reminder(enabled: false, leadDays: 3)));
+    await syncAll([a, b]);
+
+    expect(a.$1.conflictCount, 0);
+    expect(b.$1.conflictCount, 0);
+    final merged = plans(a.$1).get('p').dataOrNull!;
+    expect(merged.name, 'm');
+    expect(merged.reminder.leadDays, 3);
+  });
+
   test('the same through ZenBatch.put and writeAll', () async {
     final a = await device('a');
     final b = await device('b');

@@ -188,9 +188,12 @@ final class ZenCollection<T extends GeneratedMessage> {
   /// written and returned.
   ///
   /// [change] runs inside the write's turn — after everything queued before it, a sync's
-  /// `receive` included — on its own copy of the record. Use this, not a [get] followed by
-  /// [put], to keep what is stored and set only some fields: what lands between those two is
-  /// written over as if this device had seen it, with no conflict, and a delete is undone.
+  /// `receive` included — on its own copy of the record. It must be synchronous: what it sets
+  /// after an `await` is not saved.
+  ///
+  /// Use this, not a [get] followed by [put], to keep what is stored and set only some fields:
+  /// what lands between those two is written over as if this device had seen it, with no
+  /// conflict, and a delete is undone.
   ///
   /// Fails with a [ZenNotFoundError] when there is no record by then, rather than making one, and
   /// with a [ZenConflictError] when it is in conflict. [change] is not called in either case.

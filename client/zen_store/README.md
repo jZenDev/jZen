@@ -167,7 +167,8 @@ for (final conflict in accounts.conflicts().dataOrNull!) {
 
 **`sides` is complete, and is not one per device** (ADR-089). Between them the sides hold every
 surviving value of every field in `conflict.fields`, every delete, and every edit a delete had not
-seen; devices holding the same state answer the same sides. Usually each device has one. It has
+seen (save a field left empty that a later write of the record had seen, which gets no side of its
+own); devices holding the same state answer the same sides. Usually each device has one. It has
 several when:
 
 - two devices wrote the same value, one merged them into a single version under the other's name,
@@ -280,6 +281,41 @@ the message type and throw for a field that is not there. A `oneof` member keeps
 explicit; **messages inside repeated or map fields are not normalised**, a deliberate non-goal:
 their elements are versioned as written. A record stored before this rule is read through it
 before a write, so editing one field does not version the others.
+
+### A field that is empty on purpose
+
+A record **created** without a field says nothing about it. So when another device created the same
+id on its own, with a value there, the merge takes that value and asks nobody. That is what you
+want where two devices each fill in their own part of a record under a derived id. It is wrong where
+both hold the whole record (rows moved in from a server, keeping their ids): one side's "no note" is
+then as much a fact as the other's note. Name those fields in the write:
+
+```dart
+await records.put(id, value, stated: {4, 7});   // ZenBatch.put takes it too
+```
+
+A stated field that is unset and has no version yet is versioned as empty, exactly as clearing it
+would be, so a different value on another device is a conflict. A field with a merge policy follows
+the policy, as a cleared one does: `or` reads the empty side as `false`, so another device's `true`
+wins without asking. Two devices that both state it agree. It is a property of one write, unlike
+`explicitPresence`: other writes to the field need not repeat it, and it changes nothing for a field
+that is set or already versioned. Numbers are top-level field numbers; one the message does not have
+throws.
+
+### A record written again after a delete
+
+A delete drops the record's field values. Writing the same id again, with `put` or by resolving a
+delete conflict in favour of a value, speaks for every field of the message: a field the new value
+leaves unset stays empty, and a value the delete had seen, still held by another device, does not
+come back. A value another device set without having seen the delete is a conflict with the empty
+field, unless the field's merge policy settles the two (`or` takes the `true`). Where the delete
+had dropped the field's version, the empty side carries the name of the device that deleted; a
+field named in `stated:` is versioned by the write itself. Two devices that each `put` the record
+again after seeing the same delete combine as two that each create one: a field one of them left
+unset, and did not state, takes the other's value. After deletes made apart, neither having seen
+the other, such a field is a conflict, again unless a merge policy settles it. A field that this
+version of the message does not declare, set by a newer version of the application, is not
+covered, and its old value can merge back (ADR-102).
 
 ## ⚠️ What it does not do
 

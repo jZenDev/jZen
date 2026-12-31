@@ -38,6 +38,20 @@ final class ZenVersionVector {
   ZenVersionVector bump(String device) =>
       ZenVersionVector({...counts, device: (counts[device] ?? 0) + 1});
 
+  /// A total order that means nothing except that every device answers it alike: device by device
+  /// in id order, then by count. Zero only for equal vectors.
+  int compareTo(ZenVersionVector other) {
+    final mine = counts.keys.toList()..sort();
+    final theirs = other.counts.keys.toList()..sort();
+    for (var i = 0; i < mine.length && i < theirs.length; i++) {
+      final byDevice = mine[i].compareTo(theirs[i]);
+      if (byDevice != 0) return byDevice;
+      final byCount = counts[mine[i]]!.compareTo(other.counts[theirs[i]]!);
+      if (byCount != 0) return byCount;
+    }
+    return mine.length.compareTo(theirs.length);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is ZenVersionVector &&
@@ -98,6 +112,14 @@ final class ZenRecordState {
     return versions != null && versions.length == 1 ? versions.single : null;
   }
 
+  /// The deletes of the record still held, as the one version a merge of equal versions makes of
+  /// them; null when there is none, which is so unless the record is deleted or in delete
+  /// conflict.
+  ZenFieldVersion? get _deletion {
+    final deletes = fields[existenceField]?.where((version) => version.bytes == null).toList();
+    return deletes == null || deletes.isEmpty ? null : mergeVersions(deletes).single;
+  }
+
   /// The real fields two devices changed to different values.
   Set<int> get conflictingFields => {
     for (final entry in fields.entries)
@@ -134,7 +156,9 @@ final class ZenRecordState {
   /// write each stands for — which is not always the order of [ZenRecordSide.atMillis].
   ///
   /// Between them they hold **every** version in dispute: each surviving value of each conflicting
-  /// field, each delete, and each edit a delete had not seen. A device has one value side, unless
+  /// field, each delete, and each edit a delete had not seen — save a field left empty that a
+  /// write saying the record exists had since seen, which gets no side of its own. A device has
+  /// one value side, unless
   /// two versions of a disputed field carry its name — it wrote the field again without having
   /// received the merge that attributed an equal edit to it — in which case it has one side per
   /// value, so none is hidden behind another. A delete is always a side of its own, so a device
@@ -152,6 +176,14 @@ final class ZenRecordState {
       for (final field in conflictingFields.toList()..sort())
         field: fields[field]!.toList()..sort(_newestFirst),
     };
+    // What the writes saying the record exists had seen between them. A field with no value that
+    // they had seen is part of those writes, not an edit of its own: [write] leaves such a
+    // version, under the deleter's name, for each field a delete emptied. Between them, because a
+    // merge makes one version of the empty fields two writes leave over two deletes.
+    final written = [...?fields[existenceField]?.where((version) => version.bytes != null)]
+        .fold(const ZenVersionVector(), (seen, write) => seen.join(write.vector));
+    bool partOfAWrite(ZenFieldVersion version) =>
+        version.bytes == null && version.vector.isCoveredBy(written);
     // What puts a device on a value side: its versions of the disputed fields, and its edits a
     // delete had not seen — clearing a field is such an edit, so its null bytes count here, while
     // in the existence field null bytes are the delete itself.
@@ -161,6 +193,7 @@ final class ZenRecordState {
         for (final MapEntry(key: field, value: versions) in fields.entries)
           for (final version in versions)
             if ((field != existenceField || version.bytes != null) &&
+                !partOfAWrite(version) &&
                 deletions.every((deletion) => !version.vector.isCoveredBy(deletion.vector)))
               version,
     ]..sort(_newestFirst);
@@ -267,11 +300,34 @@ final class ZenRecordState {
   /// Records one write by [device]: every field in [newFields] that differs from what is shown,
   /// and the record's existence (null [newFields] is a delete). With [settle], every field is
   /// rewritten, which is how a person's resolution replaces all the versions in conflict.
-  void write(String device, int atMillis, Map<int, Uint8List>? newFields, {bool settle = false}) {
+  ///
+  /// An absent field that has no version yet records nothing, so another device's value for it
+  /// merges in unopposed. A field in [stated] is versioned even then, with null bytes like a
+  /// cleared field: the writer says it is empty, and a different value elsewhere is a conflict.
+  ///
+  /// A write that brings a deleted record back — a put over a delete, or a resolution that keeps
+  /// the record in a delete conflict — versions every field in [declared], the message's own,
+  /// that it leaves absent and that has no version. The delete dropped their versions, so with
+  /// nothing in their place a value the delete had seen, still held by another device, would merge
+  /// back in. Such a version is the delete's (its vector, author and time), not this write's: it
+  /// replaces what the delete had seen and nothing else. An edit made without seeing the delete
+  /// conflicts with it, another device writing the record again replaces it as it would an unset
+  /// field of a new record, and every device writing the record again produces the same
+  /// version.
+  void write(
+    String device,
+    int atMillis,
+    Map<int, Uint8List>? newFields, {
+    bool settle = false,
+    Set<int> stated = const {},
+    Set<int> declared = const {},
+  }) {
     final next = vector.bump(device);
     ZenFieldVersion version(Uint8List? bytes) => ZenFieldVersion(next, device, atMillis, bytes);
 
     final exists = newFields != null;
+    // Read before the existence version below is replaced.
+    final undone = exists ? _deletion : null;
     if (settle || isDeleted == exists || fields[existenceField] == null) {
       fields[existenceField] = [version(exists ? Uint8List(0) : null)];
     }
@@ -279,12 +335,16 @@ final class ZenRecordState {
       _dropDeletedFields();
       return;
     }
-    for (final field in {...fields.keys, ...newFields.keys}..remove(existenceField)) {
+    final written = {...fields.keys, ...newFields.keys, ...stated, if (undone != null) ...declared}
+      ..remove(existenceField);
+    for (final field in written) {
       final current = fields[field];
       final bytes = newFields[field];
       final unchanged =
           current != null && current.length == 1 && _sameBytes(current.single.bytes, bytes);
-      if (settle || (!unchanged && !(current == null && bytes == null))) {
+      if (undone != null && current == null && bytes == null && !stated.contains(field)) {
+        fields[field] = [ZenFieldVersion(undone.vector, undone.author, undone.atMillis, null)];
+      } else if (settle || !unchanged) {
         fields[field] = [version(bytes)];
       }
     }
@@ -337,8 +397,10 @@ final class ZenRecordSide {
 
 /// The versions of one field that survive a merge: every version not replaced by another, and,
 /// where all survivors hold the same value, that value once — two devices making the same change
-/// is not a conflict. With a [policy], survivors holding different values merge to the policy's
-/// answer too, when it can read them.
+/// is not a conflict. Devices that merged such changes in another order can name another author
+/// and time for the one vector and value; the latest of them is kept, on every device. With a
+/// [policy], survivors holding different values merge to the policy's answer too, when it can
+/// read them.
 @internal
 List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePolicy? policy]) {
   final survivors = <ZenFieldVersion>[];
@@ -350,8 +412,13 @@ List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePol
           candidate.vector != other.vector,
     );
     if (replaced) continue;
-    if (survivors.any((kept) => kept.vector == candidate.vector)) continue;
-    survivors.add(candidate);
+    final same = survivors.indexWhere((kept) => kept.vector == candidate.vector);
+    if (same < 0) {
+      survivors.add(candidate);
+    } else if (_sameBytes(survivors[same].bytes, candidate.bytes) &&
+        ZenRecordState._newestFirst(candidate, survivors[same]) < 0) {
+      survivors[same] = candidate;
+    }
   }
   if (survivors.length > 1 && survivors.every((v) => _sameBytes(v.bytes, survivors.first.bytes))) {
     final latest = ZenRecordState._latest(survivors);
@@ -370,7 +437,12 @@ List<ZenFieldVersion> mergeVersions(List<ZenFieldVersion> versions, [ZenMergePol
 bool _sameVersions(List<ZenFieldVersion>? a, List<ZenFieldVersion> b) {
   if (a == null || a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (a[i].vector != b[i].vector || !_sameBytes(a[i].bytes, b[i].bytes)) return false;
+    if (a[i].vector != b[i].vector ||
+        a[i].author != b[i].author ||
+        a[i].atMillis != b[i].atMillis ||
+        !_sameBytes(a[i].bytes, b[i].bytes)) {
+      return false;
+    }
   }
   return true;
 }

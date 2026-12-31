@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import 'zen_merge_policy.dart';
 import 'zen_record_state.dart';
 
 /// The format this version writes and the newest it can read. A newer number was written by a
@@ -41,19 +42,15 @@ final class ZenStoreKey {
   int get hashCode => Object.hash(collection, id);
 }
 
-/// A record's state as JSON, in one canonical order — fields by number, versions by author and
-/// time, vectors and names by device — so two devices holding the same state encode the same
-/// bytes, and "did a merge add anything" is a comparison of bytes.
+/// A record's state as JSON, in one canonical order — fields by number, versions by author, time,
+/// value and vector, vectors and names by device — so two devices holding the same state encode
+/// the same bytes, and "did a merge add anything" is a comparison of bytes.
 @internal
 Map<String, Object?> encodeRecord(ZenRecordState record, Map<String, String> names) {
   final authors = <String>{};
   final fields = <String, Object?>{};
   for (final field in record.fields.keys.toList()..sort()) {
-    final versions = record.fields[field]!.toList()
-      ..sort((a, b) {
-        final byAuthor = a.author.compareTo(b.author);
-        return byAuthor != 0 ? byAuthor : a.atMillis.compareTo(b.atMillis);
-      });
+    final versions = record.fields[field]!.toList()..sort(_encodingOrder);
     fields['$field'] = [
       for (final version in versions)
         {
@@ -74,6 +71,18 @@ Map<String, Object?> encodeRecord(ZenRecordState record, Map<String, String> nam
     'f': fields,
     'n': {for (final author in authors.toList()..sort()) author: ?names[author]},
   };
+}
+
+/// The order a field's versions are written in. Two concurrent versions can share their author and
+/// millisecond, so the value and then the vector decide: a merge keeps one version per vector,
+/// which makes the order total, and so independent of the order the merge listed them in.
+int _encodingOrder(ZenFieldVersion a, ZenFieldVersion b) {
+  final byAuthor = a.author.compareTo(b.author);
+  if (byAuthor != 0) return byAuthor;
+  final byTime = a.atMillis.compareTo(b.atMillis);
+  if (byTime != 0) return byTime;
+  final byValue = compareBytes(a.bytes, b.bytes);
+  return byValue != 0 ? byValue : a.vector.compareTo(b.vector);
 }
 
 /// Throws [FormatException] for anything that is not an encoded record. Device names found in it

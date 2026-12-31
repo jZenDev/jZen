@@ -541,13 +541,17 @@ final class ZenStore {
 
   /// Writes [fields] (null for a delete) to the record as this device, once `precondition` — run
   /// against the record as it stands when the write takes its turn — allows it. With [settle], the
-  /// write replaces every version in conflict; only a resolution passes it.
+  /// write replaces every version in conflict; only a resolution passes it. [stated] is
+  /// [ZenCollection.put]'s, and [declared] the fields of the message written
+  /// ([ZenRecordState.write]).
   @internal
   Future<ZenResult<R>> write<R>(
     String collection,
     String id,
     ZenResult<(Map<int, Uint8List>?, R)> Function(ZenRecordState? current) precondition, {
     bool settle = false,
+    Set<int> stated = const {},
+    Set<int> declared = const {},
   }) => _serialized(() async {
     if (_closed) return ZenResult.err(const ZenStorageError('The store is closed.'));
     if (_erasedEverywhere) return ZenResult.err(_erasedError);
@@ -560,7 +564,7 @@ final class ZenStore {
         return ZenResult.err(error);
     }
     final record = _records[key]?.copy() ?? ZenRecordState(collection, id);
-    record.write(deviceId, _now(), plan.$1, settle: settle);
+    record.write(deviceId, _now(), plan.$1, settle: settle, stated: stated, declared: declared);
     final records = {..._records, key: record};
     final syncs = !_deviceOnly.contains(collection);
     final unsent = {..._unsent, if (syncs) key.name};
@@ -598,7 +602,7 @@ final class ZenStore {
       if (_closed) return ZenResult.err(const ZenStorageError('The store is closed.'));
       if (_erasedEverywhere) return ZenResult.err(_erasedError);
       final seen = <ZenStoreKey>{};
-      final plan = <(ZenStoreKey, Map<int, Uint8List>?)>[];
+      final plan = <(ZenStoreKey, Map<int, Uint8List>?, ZenBatchOperation)>[];
       for (final operation in operations) {
         if (!identical(operation.store, this)) {
           return ZenResult.err(
@@ -625,7 +629,8 @@ final class ZenStore {
           return ZenResult.err(ZenNotFoundError('${key.collection}/${key.id} does not exist.'));
         }
         if (operation.check?.call(current) case final error?) return ZenResult.err(error);
-        plan.add((key, operation.reconcile?.call(operation.fields!, current) ?? operation.fields));
+        final fields = operation.reconcile?.call(operation.fields!, current) ?? operation.fields;
+        plan.add((key, fields, operation));
       }
       if (plan.isEmpty) return const ZenResult.ok(null);
 
@@ -634,9 +639,9 @@ final class ZenStore {
       final unsent = {..._unsent};
       final touched = <int>{};
       final collections = <String>{};
-      for (final (key, fields) in plan) {
+      for (final (key, fields, operation) in plan) {
         final record = _records[key]?.copy() ?? ZenRecordState(key.collection, key.id);
-        record.write(deviceId, at, fields);
+        record.write(deviceId, at, fields, stated: operation.stated, declared: operation.declared);
         records[key] = record;
         if (!_deviceOnly.contains(key.collection)) unsent.add(key.name);
         touched.add(_shardOf(key));
@@ -667,7 +672,7 @@ final class ZenStore {
       _commit(records, _transportData, _names, unsent);
       _changes.add(collections);
       final sent = {
-        for (final (key, _) in plan)
+        for (final (key, _, _) in plan)
           if (!_deviceOnly.contains(key.collection)) key.name,
       };
       if (sent.isNotEmpty) _unsentChanges.add(sent);

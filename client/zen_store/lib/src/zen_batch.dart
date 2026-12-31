@@ -31,13 +31,14 @@ final class ZenBatch {
   bool get isEmpty => _operations.isEmpty;
 
   /// Adds the creation or replacement of the record [id] in [collection] with [value], with the
-  /// meaning of [ZenCollection.put], [expect] included: it runs when the batch does, and a
-  /// [ZenError] it returns fails the whole batch.
+  /// meaning of [ZenCollection.put], [stated] and [expect] included: [expect] runs when the batch
+  /// does, and a [ZenError] it returns fails the whole batch.
   void put<T extends GeneratedMessage>(
     ZenCollection<T> collection,
     String id,
     T value, {
     ZenError? Function(T? current)? expect,
+    Set<int> stated = const {},
   }) {
     _operations.add(
       ZenBatchOperation._(
@@ -45,6 +46,8 @@ final class ZenBatch {
         collection.name,
         id,
         collection.fieldsOf(value),
+        collection.statedFields(value, stated),
+        collection.declaredFields(value),
         collection.checkFor(expect),
         collection.reconcile,
       ),
@@ -65,6 +68,8 @@ final class ZenBatch {
         collection.name,
         id,
         null,
+        const {},
+        const {},
         collection.checkFor(expect),
         null,
       ),
@@ -91,6 +96,12 @@ final class ZenBatchOperation {
   /// The record's fields by proto field number, or null for a delete.
   final Map<int, Uint8List>? fields;
 
+  /// The fields this write speaks for even when they are absent ([ZenCollection.put]).
+  final Set<int> stated;
+
+  /// Every field of the message written ([ZenCollection.declaredFields]); empty for a delete.
+  final Set<int> declared;
+
   /// The application's precondition, run against the record as it stands when the batch runs.
   final ZenError? Function(ZenRecordState? current)? check;
 
@@ -104,6 +115,8 @@ final class ZenBatchOperation {
     this.collection,
     this.id,
     this.fields,
+    this.stated,
+    this.declared,
     this.check,
     this.reconcile,
   );

@@ -38,6 +38,27 @@ final class ZenCollection<T extends GeneratedMessage> {
   @internal
   Map<int, Uint8List> fieldsOf(T value) => splitMessage(value, _explicitPresence);
 
+  /// Every field number of [value]'s message, which a write bringing a deleted record back speaks
+  /// for ([ZenRecordState.write]).
+  @internal
+  Set<int> declaredFields(T value) => value.info_.fieldInfo.keys.toSet();
+
+  /// An unchangeable copy of [stated], taken when the write is asked for, not when it runs.
+  /// Throws an [ArgumentError] for a number that is not a field of [value]'s message.
+  @internal
+  Set<int> statedFields(T value, Set<int> stated) {
+    for (final tag in stated) {
+      if (value.info_.fieldInfo[tag] == null) {
+        throw ArgumentError.value(
+          tag,
+          'stated',
+          'the message ${value.info_.qualifiedMessageName} has no field $tag',
+        );
+      }
+    }
+    return Set.unmodifiable(stated);
+  }
+
   /// [fields] (from [fieldsOf]) with every field that means what the stored record already holds
   /// replaced by the stored bytes, so that it is not an edit.
   ///
@@ -131,15 +152,36 @@ final class ZenCollection<T extends GeneratedMessage> {
   /// deleted); a [ZenError] it returns refuses the write and is the result. Check a rule here, not
   /// with a [get] before the call: a delete arriving from another device between the two would
   /// otherwise be written over, bringing the record back.
-  Future<ZenResult<T>> put(String id, T value, {ZenError? Function(T? current)? expect}) {
+  ///
+  /// [stated] names fields, by proto field number, that this write says something about even when
+  /// [value] leaves them unset. A record created without a field otherwise says nothing about it,
+  /// so a value another device gave the same id on its own is taken without asking. State a field
+  /// where "empty" is a fact rather than an omission (rows moved in from another system, say); the
+  /// two then conflict, unless the field's merge policy settles them (`ZenMergePolicy.or`
+  /// reads empty as false). It changes nothing for a field that is set or already has a version,
+  /// and a number that is not a field of the message throws an [ArgumentError].
+  Future<ZenResult<T>> put(
+    String id,
+    T value, {
+    ZenError? Function(T? current)? expect,
+    Set<int> stated = const {},
+  }) {
+    final absent = statedFields(value, stated);
     if (invalidId(id) case final error?) return Future.value(ZenResult.err(error));
     final fields = fieldsOf(value);
+    final declared = declaredFields(value);
     final check = checkFor(expect);
-    return _store.write<T>(name, id, (current) {
-      if (current != null && current.isInConflict) return ZenResult.err(_inConflict(id));
-      if (check?.call(current) case final error?) return ZenResult.err(error);
-      return ZenResult.ok((reconcile(fields, current), value));
-    });
+    return _store.write<T>(
+      name,
+      id,
+      (current) {
+        if (current != null && current.isInConflict) return ZenResult.err(_inConflict(id));
+        if (check?.call(current) case final error?) return ZenResult.err(error);
+        return ZenResult.ok((reconcile(fields, current), value));
+      },
+      stated: absent,
+      declared: declared,
+    );
   }
 
   /// Deletes the record [id] and returns what it held, or a [ZenNotFoundError] if there is none.
@@ -203,20 +245,27 @@ final class ZenCollection<T extends GeneratedMessage> {
     ZenError? Function(ZenConflict<T> current)? expect,
   }) {
     final fields = value == null ? null : fieldsOf(value);
-    return _store.write<T?>(name, id, (current) {
-      if (current == null || !current.isInConflict) {
-        return ZenResult.err(ZenValidationError('$name/$id has no conflict to resolve.'));
-      }
-      if (expect != null) {
-        switch (_conflict(current)) {
-          case ZenSuccess(:final data):
-            if (expect(data) case final error?) return ZenResult.err(error);
-          case ZenFailure(:final error):
-            return ZenResult.err(error);
+    final declared = value == null ? const <int>{} : declaredFields(value);
+    return _store.write<T?>(
+      name,
+      id,
+      (current) {
+        if (current == null || !current.isInConflict) {
+          return ZenResult.err(ZenValidationError('$name/$id has no conflict to resolve.'));
         }
-      }
-      return ZenResult.ok((fields, value));
-    }, settle: true);
+        if (expect != null) {
+          switch (_conflict(current)) {
+            case ZenSuccess(:final data):
+              if (expect(data) case final error?) return ZenResult.err(error);
+            case ZenFailure(:final error):
+              return ZenResult.err(error);
+          }
+        }
+        return ZenResult.ok((fields, value));
+      },
+      settle: true,
+      declared: declared,
+    );
   }
 
   /// Fires whenever this collection's contents or conflicts change, by a local write or a sync.

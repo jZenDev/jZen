@@ -49,6 +49,7 @@ void main() {
     final app = await AppHarness.pump(tester, seed: twoChores);
 
     await app.tapLabel('Done');
+    await app.writesLanded();
 
     expect(app.devices.phone.chores.list().where((c) => c.done), hasLength(2));
   });
@@ -73,6 +74,7 @@ void main() {
     // The list names the chore by one of its versions; either row opens the same choice.
     await app.tapFinder(find.textContaining('Water the'));
     await app.tapText('Keep this version');
+    await app.writesLanded();
     // Plain file I/O of the other device, off the test's fake clock.
     await app.syncDevices();
     await app.settle();
@@ -134,6 +136,7 @@ void main() {
     expect(find.text('Also the basil'), findsOneWidget);
 
     await app.tapText('Keep it deleted');
+    await app.writesLanded();
     await app.syncDevices();
 
     expect(app.devices.phone.chores.list(), isEmpty);

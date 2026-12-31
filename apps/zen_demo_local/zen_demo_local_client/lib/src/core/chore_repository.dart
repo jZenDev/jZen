@@ -32,21 +32,18 @@ final class ChoreRepository {
   ///
   /// `ZenCollection.put` counts every field that differs from the stored record as this device's
   /// edit. Saving [after] whole would therefore send back, as a fresh edit, a field another device
-  /// changed while the form was open: a silent last-writer-wins. Starting from the current record
-  /// leaves such a field alone, and a field both devices really changed is the conflict it should be.
+  /// changed while the form was open: a silent last-writer-wins. `ZenCollection.update` starts
+  /// from the record as it stands in the write's own turn, so a sync or a write queued before this
+  /// one keeps every field the person left alone. A field the person did change takes their value,
+  /// including over another device's value that arrived while the form was open.
   ///
   /// Fails with [ZenNotFoundError] when the chore was deleted meanwhile, rather than bringing it
   /// back.
-  Future<ZenResult<Chore>> edit(Chore before, Chore after) {
-    final current = get(before.id);
-    if (current == null) {
-      return Future.value(ZenResult.err(ZenNotFoundError('Chore ${before.id} is gone.')));
-    }
-    final merged = current.deepCopy();
-    if (after.title != before.title) merged.title = after.title;
-    if (after.note != before.note) merged.note = after.note;
-    if (after.done != before.done) merged.done = after.done;
-    if (after.priority != before.priority) merged.priority = after.priority;
-    return save(merged);
-  }
+  Future<ZenResult<Chore>> edit(Chore before, Chore after) =>
+      collection.update(before.id, (current) {
+        if (after.title != before.title) current.title = after.title;
+        if (after.note != before.note) current.note = after.note;
+        if (after.done != before.done) current.done = after.done;
+        if (after.priority != before.priority) current.priority = after.priority;
+      });
 }

@@ -234,8 +234,8 @@ after it was shown is skipped, and the screen says how many it settled.
 
 Until it is resolved a record in conflict is still **shown** (each disputed field from its latest
 version, so nothing vanishes from a screen), every side stays on disk on every device, and the
-record **refuses `put` and `delete`** with a `ZenConflictError` — so no screen can settle it by
-accident by saving over it.
+record **refuses `put`, `update` and `delete`** with a `ZenConflictError` — so no screen can settle
+it by accident by saving over it.
 
 ## 📦 Many records, one write
 
@@ -267,6 +267,19 @@ the write — and, in a `ZenBatch`, the whole batch:
 await records.put(id, edited, expect: (current) =>
     current == null ? const ZenNotFoundError('The record was deleted.') : null);
 ```
+
+To change some fields and keep the rest, use `update`, not a `get` followed by `put`: the record
+`put` is given was read outside the turn, so what a sync or another write queued in between would be
+written over as this device's own newer edit. `update` hands your change the record as it stands in
+the turn, and fails with a `ZenNotFoundError` when it is gone:
+
+```dart
+await records.update(id, (record) => record.note = 'New note');
+```
+
+The change must be synchronous: what it sets after an `await` is not saved. `ZenBatch` has no
+`update`, so in a batch use `put`, with an `expect` that refuses when the stored record is no longer
+the one you started from.
 
 ## 📵 Device-only collections
 

@@ -194,6 +194,72 @@ void main() {
     });
   });
 
+  group('update in the write turn', () {
+    /// A and B hold `r`; B then changes its `version`, which A has not yet heard of.
+    Future<(ZenStore, ZenIncomingRecord)> changedElsewhere(Api? theirs) async {
+      final a = await open('a');
+      final b = await open('b');
+      await items(a).put('r', item('n', 'v'));
+      await b.receive([ZenIncomingRecord('items:r', a.outgoing('items:r')!.payload, null)]);
+      if (theirs == null) {
+        await items(b).delete('r');
+      } else {
+        await items(b).put('r', theirs);
+      }
+      return (a, ZenIncomingRecord('items:r', b.outgoing('items:r')!.payload, null));
+    }
+
+    test('keeps what a queued receive brought in the fields it does not set', () async {
+      final (a, theirChange) = await changedElsewhere(item('n', 'theirs'));
+
+      final received = a.receive([theirChange]);
+      final updated = items(a).update('r', (record) => record.name = 'mine');
+
+      expect((await received).isSuccess, isTrue);
+      expect((await updated).dataOrNull?.version, 'theirs');
+      expect(items(a).get('r').dataOrNull?.name, 'mine');
+      expect(items(a).get('r').dataOrNull?.version, 'theirs');
+      expect(a.conflictCount, 0);
+    });
+
+    test('does not resurrect what a queued receive deleted', () async {
+      final (a, theirDelete) = await changedElsewhere(null);
+      var called = false;
+
+      final received = a.receive([theirDelete]);
+      final updated = items(a).update('r', (record) => called = true);
+
+      expect((await updated).errorOrNull, isA<ZenNotFoundError>());
+      expect((await received).isSuccess, isTrue);
+      expect(called, isFalse);
+      expect(items(a).get('r').errorOrNull, isA<ZenNotFoundError>());
+      expect(a.conflictCount, 0);
+    });
+
+    test('refuses a record a queued receive put in conflict', () async {
+      final (a, theirChange) = await changedElsewhere(item('n', 'theirs'));
+      await items(a).put('r', item('n', 'mine'));
+      var called = false;
+
+      final received = a.receive([theirChange]);
+      final updated = items(a).update('r', (record) => called = true);
+
+      expect((await updated).errorOrNull, isA<ZenConflictError>());
+      expect((await received).isSuccess, isTrue);
+      expect(called, isFalse);
+      expect(a.conflictCount, 1);
+    });
+
+    test('does not make a record that was never there', () async {
+      final store = await open('a');
+
+      final result = await items(store).update('r', (record) => record.name = 'new');
+
+      expect(result.errorOrNull, isA<ZenNotFoundError>());
+      expect(items(store).get('r').errorOrNull, isA<ZenNotFoundError>());
+    });
+  });
+
   group('device-only collections (#252)', () {
     ZenCollection<Api> records(ZenStore store) => store.collection('records', Api.fromBuffer);
     ZenCollection<Api> sessions(ZenStore store) =>

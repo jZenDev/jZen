@@ -5,8 +5,9 @@ import 'package:meta/meta.dart';
 /// The store never decides one. Edits to different fields merge on their own, and so do equal
 /// edits; what is left is either one field set to different values on two devices, or a delete on
 /// one device and an edit on another. Every side is kept on disk and on every device until
-/// `ZenCollection.resolve` is called, and until then the record refuses `put` and `delete` — so a
-/// conflict cannot be settled by accident, by whichever screen happens to save next.
+/// `ZenCollection.resolve` is called, and until then the record refuses `put`, `update` and
+/// `delete` — so a conflict cannot be settled by accident, by whichever screen happens to save
+/// next.
 @immutable
 final class ZenConflict<T> {
   /// The record's collection.

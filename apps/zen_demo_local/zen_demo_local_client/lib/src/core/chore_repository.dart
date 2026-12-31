@@ -25,25 +25,33 @@ final class ChoreRepository {
 
   Future<ZenResult<Chore>> save(Chore chore) => collection.put(chore.id, chore);
 
-  Future<ZenResult<Chore>> remove(String id) => collection.delete(id);
+  /// The chore as it is now, to open a form on and to hand back to [edit] or [remove].
+  ZenResult<ZenSnapshot<Chore>> open(String id) => collection.snapshot(id);
 
-  /// Applies to the chore as it is *now* only what the person changed between [before] (what the
-  /// form showed when it opened) and [after] (what they left), and saves that.
+  /// Saves what the person changed between [opened] (the chore as the form showed it) and [after]
+  /// (what they left).
   ///
-  /// `ZenCollection.put` counts every field that differs from the stored record as this device's
-  /// edit. Saving [after] whole would therefore send back, as a fresh edit, a field another device
-  /// changed while the form was open: a silent last-writer-wins. `ZenCollection.update` starts
-  /// from the record as it stands in the write's own turn, so a sync or a write queued before this
-  /// one keeps every field the person left alone. A field the person did change takes their value,
-  /// including over another device's value that arrived while the form was open.
+  /// A field they left alone keeps whatever has arrived since the form opened. A field they
+  /// changed that another device also changed since, to another value, is a `ZenConflict` for
+  /// them to settle: the save succeeds and the chores screen asks. `ZenCollection.put` would not
+  /// do: it counts everything stored when it runs as seen, so the other device's value would be
+  /// dropped on every device with nobody asked.
   ///
   /// Fails with [ZenNotFoundError] when the chore was deleted meanwhile, rather than bringing it
   /// back.
-  Future<ZenResult<Chore>> edit(Chore before, Chore after) =>
-      collection.update(before.id, (current) {
-        if (after.title != before.title) current.title = after.title;
-        if (after.note != before.note) current.note = after.note;
-        if (after.done != before.done) current.done = after.done;
-        if (after.priority != before.priority) current.priority = after.priority;
-      });
+  Future<ZenResult<Chore>> edit(ZenSnapshot<Chore> opened, Chore after) =>
+      collection.edit(opened, after);
+
+  /// Deletes the chore the form showed as [opened].
+  ///
+  /// As with [edit], a change another device made since the form opened was not seen by the
+  /// person, so it is not deleted with the rest: the chore is left in conflict for them to settle.
+  Future<ZenResult<Chore>> remove(ZenSnapshot<Chore> opened) => collection.deleteShown(opened);
+
+  /// Marks the chore done or open again.
+  ///
+  /// Not an [edit]: done has only two values, so whatever arrived since the list was drawn is
+  /// either what the person saw or what they asked for, and there is nothing to ask them.
+  Future<ZenResult<Chore>> setDone(String id, {required bool done}) =>
+      collection.update(id, (chore) => chore.done = done);
 }

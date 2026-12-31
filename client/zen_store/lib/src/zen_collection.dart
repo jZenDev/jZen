@@ -9,6 +9,7 @@ import 'zen_batch.dart' show ZenBatch;
 import 'zen_conflict.dart';
 import 'zen_proto_fields.dart';
 import 'zen_record_state.dart';
+import 'zen_snapshot.dart';
 import 'zen_storage_error.dart';
 import 'zen_store.dart';
 
@@ -19,8 +20,8 @@ import 'zen_store.dart';
 /// are synchronous; a write's future completes once it is on disk.
 ///
 /// A record in conflict ([conflicts]) is still read — with each disputed field taken from its
-/// latest version, so nothing disappears from a screen — but it refuses [put], [update] and
-/// [delete] with a [ZenConflictError] until [resolve] settles it.
+/// latest version, so nothing disappears from a screen — but it refuses [put], [edit], [update],
+/// [delete] and [deleteShown] with a [ZenConflictError] until [resolve] settles it.
 final class ZenCollection<T extends GeneratedMessage> {
   final ZenStore _store;
   final T Function(List<int> bytes) _decode;
@@ -184,6 +185,57 @@ final class ZenCollection<T extends GeneratedMessage> {
     );
   }
 
+  /// The record [id] as it is now, to show a person who is about to edit it and to hand to
+  /// [edit] when they save, or [deleteShown] when they delete it. Fails as [get] does.
+  ZenResult<ZenSnapshot<T>> snapshot(String id) {
+    final record = _store.recordFor(name, id);
+    if (record == null || record.isDeleted) return ZenResult.err(_notFound(id));
+    return switch (_read(id, record.visibleBytes())) {
+      ZenSuccess(:final data) => ZenResult.ok(
+        ZenSnapshot.internal(_store, name, id, data, record.copy()),
+      ),
+      ZenFailure(:final error) => ZenResult.err(error),
+    };
+  }
+
+  /// Saves what a person changed in a record they were shown: each field of [value] that differs
+  /// from what [opened] held. Returns [value].
+  ///
+  /// Those fields are written as having seen what the person saw, not what the record holds by
+  /// the time they save. So where another device's value for one of them arrived in between, and
+  /// differs, the record is left in conflict ([conflicts]) with both, on every device — unless
+  /// the field's merge policy chooses. The fields the person left alone are not written, so what
+  /// arrived for them stays. This device's own writes made in between are replaced.
+  ///
+  /// Use this for a form. [put] and [update] write over whatever is stored when they run, as if
+  /// it had been seen, which is right only for a value the program works out from it.
+  ///
+  /// Fails with a [ZenNotFoundError] when the record is deleted by then, with a
+  /// [ZenConflictError] when it is in conflict, and with a [ZenValidationError] for a snapshot of
+  /// another collection or store.
+  Future<ZenResult<T>> edit(ZenSnapshot<T> opened, T value) {
+    final id = opened.id;
+    if (_foreign(opened) case final error?) return Future.value(ZenResult.err(error));
+    // Decoded again, so that a caller who changed `opened.value` in place still has an edit.
+    final Map<int, Uint8List> shown;
+    switch (_read(id, opened.record.visibleBytes())) {
+      case ZenSuccess(:final data):
+        shown = fieldsOf(data);
+      case ZenFailure(:final error):
+        return Future.value(ZenResult.err(error));
+    }
+    final fields = fieldsOf(value);
+    final changed = {
+      for (final field in {...shown.keys, ...fields.keys})
+        if (!_sameBytes(shown[field], fields[field])) field,
+    };
+    return _store.write<T>(name, id, (current) {
+      if (current == null || current.isDeleted) return ZenResult.err(_notFound(id));
+      if (current.isInConflict) return ZenResult.err(_inConflict(id));
+      return ZenResult.ok((fields, value));
+    }, from: (seen: opened.record, changed: changed));
+  }
+
   /// Changes part of the record [id]: [change] edits the record as it stands, which is then
   /// written and returned.
   ///
@@ -194,6 +246,9 @@ final class ZenCollection<T extends GeneratedMessage> {
   /// Use this, not a [get] followed by [put], to keep what is stored and set only some fields:
   /// what lands between those two is written over as if this device had seen it, with no
   /// conflict, and a delete is undone.
+  ///
+  /// The write counts as having seen all that is stored. For what a person changed in a record
+  /// they were shown earlier, use [edit].
   ///
   /// Fails with a [ZenNotFoundError] when there is no record by then, rather than making one, and
   /// with a [ZenConflictError] when it is in conflict. [change] is not called in either case.
@@ -228,6 +283,27 @@ final class ZenCollection<T extends GeneratedMessage> {
         ZenFailure(:final error) => ZenResult.err(error),
       };
     });
+  }
+
+  /// Deletes a record a person was shown, and returns what it held.
+  ///
+  /// As [edit] does, the delete counts as having seen what [opened] held, not what the record
+  /// holds by the time they delete it. So where another device changed it in between, the record
+  /// is left in conflict ([conflicts]) between the delete and that change, on every device.
+  ///
+  /// Use this for a delete a person asks for on a form; [delete] deletes whatever is stored when
+  /// it runs. Fails as [edit] does.
+  Future<ZenResult<T>> deleteShown(ZenSnapshot<T> opened) {
+    final id = opened.id;
+    if (_foreign(opened) case final error?) return Future.value(ZenResult.err(error));
+    return _store.write<T>(name, id, (current) {
+      if (current == null || current.isDeleted) return ZenResult.err(_notFound(id));
+      if (current.isInConflict) return ZenResult.err(_inConflict(id));
+      return switch (_read(id, current.visibleBytes())) {
+        ZenSuccess(:final data) => ZenResult.ok((null as Map<int, Uint8List>?, data)),
+        ZenFailure(:final error) => ZenResult.err(error),
+      };
+    }, from: (seen: opened.record, changed: const {}));
   }
 
   /// Every record in this collection waiting for a person to choose between devices' versions.
@@ -338,6 +414,14 @@ final class ZenCollection<T extends GeneratedMessage> {
         ZenStorageError('$name/$id is not a readable ${T.toString()}: $e', stackTrace: stack),
       );
     }
+  }
+
+  /// Why [opened] cannot be written from here, or null when it can.
+  ZenValidationError? _foreign(ZenSnapshot<T> opened) {
+    if (identical(opened.store, _store) && opened.collection == name) return null;
+    return ZenValidationError(
+      'The snapshot of ${opened.collection}/${opened.id} is not of this $name.',
+    );
   }
 
   /// A record id travels as part of a CloudKit record name, which is printable ASCII of at most

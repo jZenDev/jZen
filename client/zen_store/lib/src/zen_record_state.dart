@@ -392,6 +392,41 @@ final class ZenRecordState {
     }
   }
 
+  /// Records one write by [device] made by a person who was shown [seen] — this record as it was
+  /// then: of the fields in [changed], each with its bytes from [newFields] (none for one the
+  /// person cleared), or of a delete, when [newFields] is null.
+  ///
+  /// What it writes has seen what [seen] had and this device's own writes, and nothing else that
+  /// arrived since. So it merges with what the record holds now as another device's write would.
+  /// It replaces what was shown and stands beside what was not: for a field, a conflict where the
+  /// values differ and no merge policy chooses; for a delete, a delete conflict. A write of
+  /// fields leaves the others, and whether the record exists, alone.
+  void writeFrom(
+    ZenRecordState seen,
+    String device,
+    int atMillis,
+    Map<int, Uint8List>? newFields, {
+    Set<int> changed = const {},
+  }) {
+    // A device's writes are ordered, so this one counts past all of them, not only past the ones
+    // [seen] had: a count used twice would name two different writes.
+    final own = ZenVersionVector({device: vector.counts[device] ?? 0});
+    final next = seen.vector.join(own).bump(device);
+    void add(int field, Uint8List? bytes) => fields[field] = mergeVersions([
+      ...?fields[field],
+      ZenFieldVersion(next, device, atMillis, bytes),
+    ], _policyFor(field));
+
+    if (newFields == null) {
+      add(existenceField, null);
+      _dropDeletedFields();
+      return;
+    }
+    for (final field in changed) {
+      add(field, newFields[field]);
+    }
+  }
+
   /// A deleted record keeps only its tombstone: field versions the delete had seen can never be
   /// shown again. Not while the delete is in conflict, though — then the fields the delete had
   /// seen are the rest of the edited record, and keeping the edit must keep them too.

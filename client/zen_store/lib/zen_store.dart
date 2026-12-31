@@ -2,6 +2,7 @@
 ///
 /// - [ZenStore]: proto messages by collection and id, AES-256-GCM on disk, readable offline
 /// - [ZenCollection]: a typed view of one collection, answering with `ZenResult`
+/// - [ZenSnapshot]: a record as a person was shown it, which their edit is written against
 /// - [ZenBatch]: writes and deletes across collections that are saved as one, or not at all
 /// - [ZenConflict]: edits that cannot both be kept, waiting for a person to choose
 /// - [ZenMergePolicy]: a field that merges on its own when two devices record the same intent
@@ -20,6 +21,7 @@ export 'src/zen_folder_cloud.dart';
 export 'src/zen_merge_policy.dart' show ZenMergePolicy;
 export 'src/zen_pairing.dart';
 export 'src/zen_proto_fields.dart' show ZenPresence;
+export 'src/zen_snapshot.dart';
 export 'src/zen_storage_error.dart';
 export 'src/zen_store.dart';
 export 'src/zen_sync_report.dart';

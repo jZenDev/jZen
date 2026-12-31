@@ -15,6 +15,49 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-104 — A person's edit is written against the version they were shown
+
+**Date:** 2026-12-31. **Status:** accepted. **Refines:** ADR-065.
+
+### Decision
+
+- **`ZenCollection.snapshot(id)` keeps the record as it was read**, values and versions.
+  `ZenCollection.edit(opened, value)` writes what a person changed from it: each field where
+  `value` differs from the snapshot.
+- **Each such field is versioned as having seen what the snapshot had seen, not what the record
+  holds when the write runs.** This device's own writes count as seen. A field that another device
+  wrote after the snapshot, to another value, is then a `ZenConflict` on every device, settled like
+  any other. An equal value, or a field the field's merge policy chooses for, merges as it would
+  between devices.
+- **Fields the person left alone are not written**, so what arrived for them stays.
+- **`ZenCollection.deleteShown(opened)` deletes on the same terms.** A change that arrived since
+  the snapshot was not seen by the delete, so the record is left in delete conflict.
+- A record deleted since the snapshot fails with `ZenNotFoundError`, and one already in conflict
+  with `ZenConflictError`, as `update` does.
+- **No format change.** It is an ordinary concurrent version.
+
+### What this supersedes, and why
+
+- **"a write by this device has seen all it holds"** (ADR-065, `zen_store` as built: `put`,
+  `update` and `delete` write over everything stored at write time) → **refined for a person's
+  edit or delete.**
+  *Why:* a form open while a sync arrives shows the old value, so the write replaced a value nobody
+  had been shown, with no conflict. The result also depended on whether the sync landed just before
+  or just after the save button.
+- **Rejected: refusing the write and showing both values in the form.** Each application would
+  repeat the comparison and word its own screen, and the person's value would exist only in the
+  form, so closing it would lose it. A `ZenConflict` is already stored, synced and has screens.
+
+### Consequence
+
+- `put`, `update` and `delete` are unchanged: they are for what the program works out from what is
+  stored. An application that saves or deletes from a form with them can still drop another
+  device's edit unasked.
+- A save or a delete can succeed and leave the record in conflict, which then refuses writes until
+  resolved.
+
+---
+
 ## ADR-103 — A merge policy chooses when a record is read, never when it is merged
 
 **Date:** 2026-12-30. **Status:** accepted. **Refines:** ADR-065, ADR-089.

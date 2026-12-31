@@ -547,7 +547,9 @@ final class ZenStore {
   /// against the record as it stands when the write takes its turn — allows it. With [settle], the
   /// write replaces every version in conflict; only a resolution passes it. [stated] is
   /// [ZenCollection.put]'s, and [declared] the fields of the message written
-  /// ([ZenRecordState.write]).
+  /// ([ZenRecordState.write]). With [from], the write is made against the record it holds
+  /// ([ZenRecordState.writeFrom]): only the fields it names, or the delete. `precondition` must
+  /// then refuse an absent record.
   @internal
   Future<ZenResult<R>> write<R>(
     String collection,
@@ -556,6 +558,7 @@ final class ZenStore {
     bool settle = false,
     Set<int> stated = const {},
     Set<int> declared = const {},
+    ({ZenRecordState seen, Set<int> changed})? from,
   }) => _serialized(() async {
     if (_closed) return ZenResult.err(const ZenStorageError('The store is closed.'));
     if (_erasedEverywhere) return ZenResult.err(_erasedError);
@@ -568,7 +571,11 @@ final class ZenStore {
         return ZenResult.err(error);
     }
     final record = _records[key]?.copy() ?? ZenRecordState(collection, id, policies: _policies);
-    record.write(deviceId, _now(), plan.$1, settle: settle, stated: stated, declared: declared);
+    if (from == null) {
+      record.write(deviceId, _now(), plan.$1, settle: settle, stated: stated, declared: declared);
+    } else {
+      record.writeFrom(from.seen, deviceId, _now(), plan.$1, changed: from.changed);
+    }
     final records = {..._records, key: record};
     final syncs = !_deviceOnly.contains(collection);
     final unsent = {..._unsent, if (syncs) key.name};

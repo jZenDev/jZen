@@ -171,6 +171,56 @@ void main() {
     }
   });
 
+  testWidgets(
+    'a title another device changed while the form was open is asked about, not dropped',
+    (tester) async {
+      final app = await AppHarness.pump(tester, seed: sharedChore);
+      final id = app.devices.phone.chores.list().single.id;
+
+      await app.tapText('Water plants');
+      await tester.runAsync(() async {
+        final chore = app.devices.laptop.chores.get(id)!;
+        await app.devices.laptop.chores.save(chore.deepCopy()..title = 'Theirs');
+        await app.devices.sync();
+      });
+      await tester.enterText(find.byType(EditableText).first, 'Mine');
+      await app.tapAndCloseForm('Save');
+
+      expect(find.textContaining('your choice'), findsOneWidget);
+      await app.syncDevices();
+      for (final device in [app.devices.phone, app.devices.laptop]) {
+        final conflict = device.chores.collection.conflictFor(id).dataOrNull;
+        expect(
+          conflict?.sides.map((side) => side.value?.title),
+          unorderedEquals(['Mine', 'Theirs']),
+        );
+      }
+    },
+  );
+
+  testWidgets('deleting a chore another device renamed while the form was open asks first', (
+    tester,
+  ) async {
+    final app = await AppHarness.pump(tester, seed: sharedChore);
+    final id = app.devices.phone.chores.list().single.id;
+
+    await app.tapText('Water plants');
+    await tester.runAsync(() async {
+      final chore = app.devices.laptop.chores.get(id)!;
+      await app.devices.laptop.chores.save(chore.deepCopy()..title = 'Theirs');
+      await app.devices.sync();
+    });
+    await app.tapAndCloseForm('Delete');
+
+    expect(find.textContaining('your choice'), findsOneWidget);
+    await app.syncDevices();
+    for (final device in [app.devices.phone, app.devices.laptop]) {
+      final conflict = device.chores.collection.conflictFor(id).dataOrNull;
+      expect(conflict?.isDeleteConflict, isTrue);
+      expect(conflict?.sides.map((side) => side.value?.title), unorderedEquals([null, 'Theirs']));
+    }
+  });
+
   testWidgets('saving a chore another device deleted says so and does not bring it back', (
     tester,
   ) async {
@@ -179,7 +229,7 @@ void main() {
 
     await app.tapText('Water plants');
     await tester.runAsync(() async {
-      await app.devices.laptop.chores.remove(id);
+      await app.devices.laptop.chores.collection.delete(id);
       await app.devices.sync();
     });
     await tester.enterText(find.byType(EditableText).at(1), 'too late');

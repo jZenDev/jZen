@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/zen_store.dart';
 import 'package:zen_ui_lock/zen_ui_lock.dart';
 import 'package:zen_ui_store/zen_ui_store.dart';
 import 'package:zen_ui_widgets/zen_ui_widgets.dart';
@@ -20,23 +21,36 @@ class ChoresScreen extends StatelessWidget {
 
   const ChoresScreen({super.key, required this.session, required this.lock});
 
-  void _edit(BuildContext context, Chore? chore) => Navigator.of(context).push(
+  void _add(BuildContext context) => _openForm(context, null);
+
+  void _edit(BuildContext context, Chore chore) {
+    switch (session.chores.open(chore.id)) {
+      case ZenSuccess(:final data):
+        _openForm(context, data);
+      case ZenFailure(:final error):
+        _showError(context, error);
+    }
+  }
+
+  void _openForm(BuildContext context, ZenSnapshot<Chore>? opened) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => ChoreEditScreen(session: session, chore: chore),
+      builder: (_) => ChoreEditScreen(session: session, opened: opened),
     ),
   );
 
-  Future<void> _toggle(BuildContext context, Chore chore) async {
+  void _showError(BuildContext context, ZenError error) {
     final messages = LocalDemoLocalizations.of(context);
-    final result = await session.chores.edit(chore, chore.deepCopy()..done = !chore.done);
+    showZenMessage(context, switch (error) {
+      ZenConflictError() => messages.inConflict,
+      ZenNotFoundError() => messages.choreGone,
+      _ => messages.saveFailed(error.message),
+    });
+  }
+
+  Future<void> _toggle(BuildContext context, Chore chore) async {
+    final result = await session.chores.setDone(chore.id, done: !chore.done);
     if (!context.mounted) return;
-    if (result.errorOrNull case final error?) {
-      showZenMessage(context, switch (error) {
-        ZenConflictError() => messages.inConflict,
-        ZenNotFoundError() => messages.choreGone,
-        _ => messages.saveFailed(error.message),
-      });
-    }
+    if (result.errorOrNull case final error?) _showError(context, error);
   }
 
   @override
@@ -74,7 +88,7 @@ class ChoresScreen extends StatelessWidget {
                 child: ZenButton(
                   label: messages.addChore,
                   icon: Icons.add,
-                  onPressed: () => _edit(context, null),
+                  onPressed: () => _add(context),
                 ),
               ),
               ChoreList(

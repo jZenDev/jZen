@@ -33,7 +33,7 @@ void main() {
   test('a removed chore is gone from the list', () async {
     final chores = ChoreRepository(store);
     await chores.save(Chore(id: 'a', title: 'Dishes'));
-    await chores.remove('a');
+    await chores.remove(chores.open('a').dataOrNull!);
 
     expect(chores.list(), isEmpty);
     expect(chores.get('a'), isNull);
@@ -41,12 +41,12 @@ void main() {
 
   test('an edit applies only what changed to the chore as it is now', () async {
     final chores = ChoreRepository(store);
-    final opened = Chore(id: 'a', title: 'Dishes', note: 'old');
-    await chores.save(opened);
+    await chores.save(Chore(id: 'a', title: 'Dishes', note: 'old'));
+    final opened = chores.open('a').dataOrNull!;
     // Meanwhile (a sync) the priority changed in the store.
-    await chores.save(opened.deepCopy()..priority = Priority.PRIORITY_HIGH);
+    await chores.save(opened.value.deepCopy()..priority = Priority.PRIORITY_HIGH);
 
-    await chores.edit(opened, opened.deepCopy()..note = 'new');
+    await chores.edit(opened, opened.value.deepCopy()..note = 'new');
 
     final now = chores.get('a')!;
     expect(now.note, 'new');
@@ -55,23 +55,49 @@ void main() {
 
   test('an edit of a chore that is gone fails instead of making it again', () async {
     final chores = ChoreRepository(store);
-    final opened = Chore(id: 'a', title: 'Dishes');
-    await chores.save(opened);
-    await chores.remove('a');
+    await chores.save(Chore(id: 'a', title: 'Dishes'));
+    final opened = chores.open('a').dataOrNull!;
+    await chores.collection.delete('a');
 
-    final result = await chores.edit(opened, opened.deepCopy()..note = 'x');
+    final result = await chores.edit(opened, opened.value.deepCopy()..note = 'x');
 
     expect(result.errorOrNull, isA<ZenNotFoundError>());
     expect(chores.get('a'), isNull);
   });
 
+  test('marking done a chore already marked done meanwhile asks nothing', () async {
+    final otherRoot = await Directory.systemTemp.createTemp('zen_demo_local_repo_other');
+    final otherStore = (await ZenStore.open(
+      otherRoot,
+      deviceName: 'Other',
+      key: List.filled(32, 1),
+    )).dataOrNull!;
+    addTearDown(() async {
+      await otherStore.close();
+      await otherRoot.delete(recursive: true);
+    });
+    final chores = ChoreRepository(store);
+    final others = ChoreRepository(otherStore);
+    await chores.save(Chore(id: 'a', title: 'Dishes'));
+    await otherStore.receive([_sent(store, 'chores:a')]);
+    await others.setDone('a', done: true);
+
+    final received = store.receive([_sent(otherStore, 'chores:a')]);
+    final marked = chores.setDone('a', done: true);
+    await received;
+
+    expect((await marked).isSuccess, isTrue);
+    expect(chores.get('a')!.done, isTrue);
+    expect(store.conflictCount, 0);
+  });
+
   test('an edit keeps what a write queued ahead of it changed', () async {
     final chores = ChoreRepository(store);
-    final opened = Chore(id: 'a', title: 'Dishes', note: 'old');
-    await chores.save(opened);
+    await chores.save(Chore(id: 'a', title: 'Dishes', note: 'old'));
+    final opened = chores.open('a').dataOrNull!;
 
-    final other = chores.save(opened.deepCopy()..priority = Priority.PRIORITY_HIGH);
-    final edit = chores.edit(opened, opened.deepCopy()..note = 'new');
+    final other = chores.save(opened.value.deepCopy()..priority = Priority.PRIORITY_HIGH);
+    final edit = chores.edit(opened, opened.value.deepCopy()..note = 'new');
     expect((await other).isSuccess, isTrue);
     expect((await edit).isSuccess, isTrue);
 
@@ -93,13 +119,13 @@ void main() {
     });
     final chores = ChoreRepository(store);
     final others = ChoreRepository(otherStore);
-    final opened = Chore(id: 'a', title: 'Dishes', note: 'old');
-    await chores.save(opened);
+    await chores.save(Chore(id: 'a', title: 'Dishes', note: 'old'));
+    final opened = chores.open('a').dataOrNull!;
     await otherStore.receive([_sent(store, 'chores:a')]);
-    await others.save(opened.deepCopy()..priority = Priority.PRIORITY_HIGH);
+    await others.save(opened.value.deepCopy()..priority = Priority.PRIORITY_HIGH);
 
     final received = store.receive([_sent(otherStore, 'chores:a')]);
-    final edit = chores.edit(opened, opened.deepCopy()..note = 'new');
+    final edit = chores.edit(opened, opened.value.deepCopy()..note = 'new');
     expect((await received).dataOrNull?.problems, isEmpty);
     expect((await edit).isSuccess, isTrue);
 
@@ -111,11 +137,11 @@ void main() {
 
   test('an edit queued behind a delete fails instead of making the chore again', () async {
     final chores = ChoreRepository(store);
-    final opened = Chore(id: 'a', title: 'Dishes');
-    await chores.save(opened);
+    await chores.save(Chore(id: 'a', title: 'Dishes'));
+    final opened = chores.open('a').dataOrNull!;
 
-    final removed = chores.remove('a');
-    final edit = chores.edit(opened, opened.deepCopy()..note = 'x');
+    final removed = chores.collection.delete('a');
+    final edit = chores.edit(opened, opened.value.deepCopy()..note = 'x');
     expect((await removed).isSuccess, isTrue);
 
     expect((await edit).errorOrNull, isA<ZenNotFoundError>());

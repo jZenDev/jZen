@@ -167,7 +167,8 @@ for (final conflict in accounts.conflicts().dataOrNull!) {
 
 **`sides` is complete, and is not one per device** (ADR-089). Between them the sides hold every
 surviving value of every field in `conflict.fields`, every delete, and every edit a delete had not
-seen; devices holding the same state answer the same sides. Usually each device has one. It has
+seen (save a field left empty that a later write of the record had seen, which gets no side of its
+own); devices holding the same state answer the same sides. Usually each device has one. It has
 several when:
 
 - two devices wrote the same value, one merged them into a single version under the other's name,
@@ -300,6 +301,21 @@ wins without asking. Two devices that both state it agree. It is a property of o
 `explicitPresence`: other writes to the field need not repeat it, and it changes nothing for a field
 that is set or already versioned. Numbers are top-level field numbers; one the message does not have
 throws.
+
+### A record written again after a delete
+
+A delete drops the record's field values. Writing the same id again, with `put` or by resolving a
+delete conflict in favour of a value, speaks for every field of the message: a field the new value
+leaves unset stays empty, and a value the delete had seen, still held by another device, does not
+come back. A value another device set without having seen the delete is a conflict with the empty
+field, unless the field's merge policy settles the two (`or` takes the `true`). Where the delete
+had dropped the field's version, the empty side carries the name of the device that deleted; a
+field named in `stated:` is versioned by the write itself. Two devices that each `put` the record
+again after seeing the same delete combine as two that each create one: a field one of them left
+unset, and did not state, takes the other's value. After deletes made apart, neither having seen
+the other, such a field is a conflict, again unless a merge policy settles it. A field that this
+version of the message does not declare, set by a newer version of the application, is not
+covered, and its old value can merge back (ADR-102).
 
 ## ⚠️ What it does not do
 

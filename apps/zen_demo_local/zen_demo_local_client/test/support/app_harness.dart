@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zen_core/zen_core.dart';
 import 'package:zen_ui_lock/zen_ui_lock.dart';
 
 import 'package:zen_demo_local_client/generated/zen_demo_local/v1/chore.pb.dart';
@@ -37,11 +38,13 @@ final class AppHarness {
     return app;
   }
 
-  /// Lets the writes and syncs a tap started finish, then shows the result.
+  /// Gives the writes and syncs a tap started time to run, then shows the result.
   ///
   /// A handler's file I/O runs in the test's fake-async zone: each step completes on the real
   /// event loop but its continuation only runs when the test pumps. So real time and pumps
-  /// alternate, enough times for a write's several steps and a page transition.
+  /// alternate, enough times for a write's several steps and a page transition on a quick disk.
+  /// A number of rounds is no promise that a write is over: a test that reads what a tap wrote
+  /// follows the tap with [writesLanded], or uses [tapAndCloseForm] on the chore form.
   ///
   /// Not `pumpAndSettle`: a focused text field's cursor blinks forever, so a screen with one never
   /// settles.
@@ -50,6 +53,25 @@ final class AppHarness {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
       await tester.pump(const Duration(milliseconds: 50));
     }
+  }
+
+  /// Waits until every write a tap asked of the phone's store is on disk, or has failed. A write is
+  /// several file operations and the store shows it only after the last, so on a slow disk
+  /// [settle]'s rounds run out first.
+  ///
+  /// The wait is a `put` whose `expect` refuses: it runs in its turn, after everything queued
+  /// before it, and writes nothing. Only after a tap that writes: like the write itself it leaves
+  /// the store's queue on the fake clock, where a sync run by `tester.runAsync` waits for ever
+  /// ([syncDevices]).
+  Future<void> writesLanded() async {
+    await _whilePumping(
+      () => devices.phone.chores.collection.put(
+        'barrier',
+        Chore(),
+        expect: (_) => const ZenValidationError('Only waiting for the writes ahead.'),
+      ),
+    );
+    await tester.pump();
   }
 
   /// Both devices exchange what they hold (`TwoDevices.sync`), as the test's own step.

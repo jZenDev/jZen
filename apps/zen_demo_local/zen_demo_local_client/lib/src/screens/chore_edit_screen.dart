@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zen_core/zen_core.dart';
+import 'package:zen_store/zen_store.dart';
 import 'package:zen_ui_widgets/zen_ui_widgets.dart';
 
 import '../../generated/zen_demo_local/v1/chore.pb.dart';
@@ -12,20 +13,21 @@ import '../l10n/generated/local_localizations.dart';
 class ChoreEditScreen extends StatefulWidget {
   final DeviceSession session;
 
-  /// The chore to edit, or null to make a new one.
-  final Chore? chore;
+  /// The chore to edit, as it was when the form was opened, or null to make a new one.
+  final ZenSnapshot<Chore>? opened;
 
-  const ChoreEditScreen({super.key, required this.session, this.chore});
+  const ChoreEditScreen({super.key, required this.session, this.opened});
 
   @override
   State<ChoreEditScreen> createState() => _ChoreEditScreenState();
 }
 
 class _ChoreEditScreenState extends State<ChoreEditScreen> {
-  late final TextEditingController _title = TextEditingController(text: widget.chore?.title);
-  late final TextEditingController _note = TextEditingController(text: widget.chore?.note);
-  late bool _done = widget.chore?.done ?? false;
-  late Priority _priority = widget.chore?.priority ?? Priority.PRIORITY_NORMAL;
+  late final Chore? _shown = widget.opened?.value;
+  late final TextEditingController _title = TextEditingController(text: _shown?.title);
+  late final TextEditingController _note = TextEditingController(text: _shown?.note);
+  late bool _done = _shown?.done ?? false;
+  late Priority _priority = _shown?.priority ?? Priority.PRIORITY_NORMAL;
   String? _titleError;
   bool _busy = false;
 
@@ -47,17 +49,17 @@ class _ChoreEditScreenState extends State<ChoreEditScreen> {
       _titleError = null;
       _busy = true;
     });
-    final before = widget.chore;
-    final after = (before?.deepCopy() ?? (Chore()..id = widget.session.newId()))
+    final opened = widget.opened;
+    final after = (opened?.value.deepCopy() ?? (Chore()..id = widget.session.newId()))
       ..title = title
       ..note = _note.text
       ..done = _done
       ..priority = _priority;
-    // An existing chore is saved as the changes made here on top of what is stored now, so another
-    // device's edit that arrived while this form was open is not sent back over.
-    final result = before == null
+    // An existing chore is saved as the changes made here to what the form showed, so another
+    // device's edit that arrived meanwhile is kept, or asked about where the two differ.
+    final result = opened == null
         ? await widget.session.chores.save(after)
-        : await widget.session.chores.edit(before, after);
+        : await widget.session.chores.edit(opened, after);
     if (!mounted) return;
     await _finish(result, messages);
   }
@@ -65,7 +67,7 @@ class _ChoreEditScreenState extends State<ChoreEditScreen> {
   Future<void> _delete() async {
     final messages = LocalDemoLocalizations.of(context);
     setState(() => _busy = true);
-    final result = await widget.session.chores.remove(widget.chore!.id);
+    final result = await widget.session.chores.remove(widget.opened!);
     if (!mounted) return;
     await _finish(result, messages);
   }
@@ -87,7 +89,7 @@ class _ChoreEditScreenState extends State<ChoreEditScreen> {
   @override
   Widget build(BuildContext context) {
     final messages = LocalDemoLocalizations.of(context);
-    final editing = widget.chore != null;
+    final editing = widget.opened != null;
     return ZenPageScaffold(
       title: editing ? messages.editChoreTitle : messages.newChoreTitle,
       body: ListView(

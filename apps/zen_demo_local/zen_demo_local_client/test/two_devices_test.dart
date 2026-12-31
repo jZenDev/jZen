@@ -130,7 +130,7 @@ void main() {
         () async {
           final id = await makeChore();
 
-          await devices.laptop.chores.remove(id);
+          await devices.laptop.chores.collection.delete(id);
           await devices.phone.chores.save(
             devices.phone.chores.get(id)!.deepCopy()..note = 'Also the basil',
           );

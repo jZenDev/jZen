@@ -234,8 +234,8 @@ after it was shown is skipped, and the screen says how many it settled.
 
 Until it is resolved a record in conflict is still **shown** (each disputed field from its latest
 version, so nothing vanishes from a screen), every side stays on disk on every device, and the
-record **refuses `put`, `update` and `delete`** with a `ZenConflictError` — so no screen can settle
-it by accident by saving over it.
+record **refuses `put`, `edit`, `update`, `delete` and `deleteShown`** with a `ZenConflictError` —
+so no screen can settle it by accident by saving over it.
 
 ## 📦 Many records, one write
 
@@ -268,6 +268,9 @@ await records.put(id, edited, expect: (current) =>
     current == null ? const ZenNotFoundError('The record was deleted.') : null);
 ```
 
+That guards against a delete, not against another device's edit: the `put` still counts whatever is
+stored as seen. Save what a person typed into a form with `edit`, below.
+
 To change some fields and keep the rest, use `update`, not a `get` followed by `put`: the record
 `put` is given was read outside the turn, so what a sync or another write queued in between would be
 written over as this device's own newer edit. `update` hands your change the record as it stands in
@@ -279,7 +282,30 @@ await records.update(id, (record) => record.note = 'New note');
 
 The change must be synchronous: what it sets after an `await` is not saved. `ZenBatch` has no
 `update`, so in a batch use `put`, with an `expect` that refuses when the stored record is no longer
-the one you started from.
+the one you started from. It has no `edit` or `deleteShown` either (below), so a form saved or
+deleted through a batch needs the same `expect`, on `put` or `delete`: without it, another device's
+change that arrived while the form was open is lost unasked. With it the whole batch is refused, and
+no conflict is recorded.
+
+`update` is for a value the program works out: its write counts as having seen all that is stored.
+For a form a person fills in, that is not true. A sync can bring another device's value while the
+form is open, and saving over it would drop it unasked. Take a `snapshot` when the form opens, fill
+the form from it, and hand it back to `edit`:
+
+```dart
+final opened = records.snapshot(id).dataOrNull!;   // the form shows opened.value
+// ... the person types; a sync may run ...
+await records.edit(opened, opened.value.deepCopy()..note = typed);
+```
+
+Only the fields the person changed are written, each as having seen what the snapshot had seen. If
+another device's different value for one of them arrived in between, the record is in conflict with
+both, on every device, as if it had arrived just after the save (ADR-104). What arrived for the
+other fields stays.
+
+A delete from the same form goes through `deleteShown(opened)`, for the same reason: `delete` takes
+with it whatever arrived while the form was open, where `deleteShown` leaves the record in conflict
+between the delete and that change.
 
 ## 📵 Device-only collections
 

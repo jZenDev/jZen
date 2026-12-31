@@ -378,7 +378,10 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   version not replaced by another: different fields and equal values combine, and two surviving
   versions of one field — or a delete against an edit that never saw it — are a conflict. A field
   with a merge policy keeps both versions too, and the policy chooses which one is shown when the
-  record is read, never when it is merged (ADR-103). A field
+  record is read, never when it is merged (ADR-103). A form's save is written against the version
+  the form showed (`ZenCollection.snapshot`, then `edit`), so a value that arrived while it was
+  open is a conflict, not overwritten; a delete from the form (`deleteShown`) leaves a delete
+  conflict rather than taking that value with it (ADR-104). A field
   left unset when a record is created carries no version, so a value another device gave it on its
   own is taken unasked; where "empty" is itself a fact, the write names the field in `stated:`
   (`ZenCollection.put`, `ZenBatch.put`), which versions it as empty, so that the two conflict
@@ -386,11 +389,12 @@ only, whose model sits in its own `proto/` rather than `proto/zen/v1/`. These pa
   every field of the message it leaves unset and holds no version of (and does not state) with the
   delete's own version vector, so a value the delete had seen cannot merge back, and a value set
   without seeing the delete conflicts unless a merge policy settles it (ADR-102). A
-  conflicted record is still readable, refuses `put`/`update`/`delete`, and is settled only by
-  `resolve`. Its sides hold every version in dispute, so one device can have several (ADR-089),
-  except that a field with a merge policy counts only the policy's choice among the edits a delete
-  had not seen (ADR-103). `ZenCollection.update` is how some fields of a stored record are changed: the change is
-  applied to the record as it stands inside the write's turn, not to a copy read before it.
+  conflicted record is still readable, refuses `put`/`edit`/`update`/`delete`/`deleteShown`, and is
+  settled only by `resolve`. Its sides hold every version in dispute, so one device can have several
+  (ADR-089), except that a field with a merge policy counts only the policy's choice among the edits
+  a delete had not seen (ADR-103). `ZenCollection.update` is how some fields of a stored record are
+  changed: the change is applied to the record as it stands inside the write's turn, not to a copy
+  read before it.
 - **`zen_store_key`** — the store's key on every platform (`ZenDeviceStoreKey`): Keychain, Android
   Keystore, Windows Credential Manager or libsecret, this device only; it refuses to make a key
   beside existing files (ADR-075).

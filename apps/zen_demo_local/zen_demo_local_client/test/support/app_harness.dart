@@ -169,7 +169,7 @@ Future<void> deleteAgainstEdit(TwoDevices devices) async {
   final chore = Chore(id: devices.laptop.newId(), title: 'Water plants');
   await devices.laptop.chores.save(chore);
   await devices.sync();
-  await devices.laptop.chores.remove(chore.id);
+  await devices.laptop.chores.collection.delete(chore.id);
   await devices.phone.chores.save(chore.deepCopy()..note = 'Also the basil');
   await devices.sync();
 }

@@ -297,6 +297,10 @@ void main() {
     test('its sender signed out', () async {
       await device.repository.logout();
       answer.complete();
+      await pending;
+      expect(device.repository.currentSession, isNull);
+      // The server would refuse it anyway, for want of a cookie. It must not even be asked.
+      expect(device.refreshes, 0);
     });
 
     test('its sender came back after somebody else', () async {
@@ -312,6 +316,37 @@ void main() {
       await pending;
       expect(device.repository.currentSession, isNull, reason: 'the one on screen is not Bob');
     });
+  });
+
+  test('a waiting request is replayed when its own sender signed in again meanwhile', () async {
+    await signIn('alice');
+    device.accessValid = false;
+    final answer = device.hold(language);
+    final pending = device.repository.setLanguage('uk');
+    await pumpEventQueue();
+
+    await signIn('alice');
+    answer.complete();
+
+    expect((await pending).isSuccess, isTrue);
+    expect(device.writes, ['PUT $language as alice', 'PUT $language as alice']);
+  });
+
+  test("a late renewal that turned out to be a stranger's does not undo a sign-in", () async {
+    await signIn('alice');
+    // Another browser tab changed the cookies, and then Bob signed in here.
+    device.cookieOwner = 'carol';
+    final renewalAnswer = device.hold(refresh);
+    final renewal = device.repository.renewSession();
+    await pumpEventQueue();
+    await signIn('bob');
+    final bobs = device.repository.currentSession;
+    expect(bobs, isNotNull);
+
+    renewalAnswer.complete();
+
+    expect(await renewal, isFalse);
+    expect(device.repository.currentSession, same(bobs));
   });
 
   test('a late answer about the previous person does not undo a sign-in', () async {

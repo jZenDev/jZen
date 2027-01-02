@@ -8,8 +8,8 @@ import 'package:http/http.dart' as http;
 /// neutral type the composition root would have to name `CookieJarClient`, which does not exist
 /// in a web build, so the seam would leak straight into `main`.
 ///
-/// Hence: both operations are always callable, and on the platforms with nothing to do they do
-/// nothing and say so ([restore] returns false). A caller writes one launch sequence.
+/// Hence: [restore], [suspend] and [clear] are always callable, and on the platforms with nothing to
+/// do they do nothing and say so ([restore] returns false). A caller writes one launch sequence.
 abstract class ZenSessionClient extends http.BaseClient {
   /// Reloads a persisted session into this client, if there is one and it is still valid.
   ///
@@ -17,6 +17,14 @@ abstract class ZenSessionClient extends http.BaseClient {
   /// there was no session to resume. A restored client holds only the refresh token: the caller
   /// must exchange it (`POST /api/v1/auth/refresh`) before making an authenticated request.
   Future<bool> restore();
+
+  /// Stops sending the session from this client, and leaves the persistent store as it is.
+  ///
+  /// For a restored session that could not be renewed although nobody refused it: the app goes on
+  /// as signed out, so no later request may carry the session, but the stored token is still good
+  /// and a later [restore], usually on the next launch, picks it up again. [clear] is the one for
+  /// a session that is over.
+  void suspend();
 
   /// Ends the session in this client and in any persistent store behind it.
   Future<void> clear();
@@ -50,6 +58,9 @@ class PassthroughSessionClient extends ZenSessionClient {
 
   @override
   Future<bool> restore() async => false;
+
+  @override
+  void suspend() {}
 
   @override
   Future<void> clear() async {}

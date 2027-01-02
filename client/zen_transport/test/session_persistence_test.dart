@@ -233,6 +233,22 @@ void main() {
     expect(store.value, isNull);
   });
 
+  test('suspend() stops sending the session and keeps it for a later restore', () async {
+    final store = RecordingTokenStore();
+    final client = CookieJarClient(store: store);
+    addTearDown(client.close);
+
+    await client.get(baseUri.resolve('/login'));
+    client.suspend();
+
+    expect(client.handshakeHeaders(), isEmpty);
+    expect((await client.get(baseUri.resolve('/refresh'))).statusCode, 401);
+    expect(store.deletes, 0);
+
+    expect(await client.restore(), isTrue);
+    expect((await client.get(baseUri.resolve('/refresh'))).statusCode, 200);
+  });
+
   test('a keystore that refuses to read does not take the launch down', () async {
     final client = CookieJarClient(store: _ThrowingTokenStore());
     addTearDown(client.close);

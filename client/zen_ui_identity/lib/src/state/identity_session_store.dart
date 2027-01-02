@@ -80,6 +80,10 @@ class IdentitySessionStore extends AsyncNotifier<Identity?> {
   /// session client is provided), on a first launch, and after a seven-day token finally expires.
   /// A refusal is not an error worth surfacing: it means "sign in again", and the login screen is
   /// already where the user is headed.
+  ///
+  /// It also returns null when the renewal failed without a refusal: no network, a timeout, a
+  /// server that is down. The user sees the login screen for this run, but the stored token stays,
+  /// so the next launch resumes the session.
   Future<Identity?> _resumePersistedSession() async {
     final session = ref.read(sessionClientProvider);
     if (session == null) return null;
@@ -87,13 +91,24 @@ class IdentitySessionStore extends AsyncNotifier<Identity?> {
     if (!await session.restore()) return null;
 
     final result = await _repository.refreshSession();
-    final identity = result.fold<Identity?>((model) => model.toDomain(), (_) => null);
-    if (identity == null) {
-      // The stored token was rejected — expired, revoked, or already rotated by another install.
-      // Drop it rather than present the same dead credential on every future launch.
-      await session.clear();
-    }
-    return identity;
+    return result.fold<Future<Identity?>>((model) async => model.toDomain(), (error) async {
+      if (isSessionRefused(error)) {
+        // The server refused the stored token — expired, revoked, or already rotated by another
+        // install. Drop it rather than present the same dead credential on every future launch.
+        await session.clear();
+        return null;
+      }
+      // Nobody refused the token, so it stays in the store for the next launch. It must leave the
+      // jar, though: this store now says "signed out", and with the cookie still there the first
+      // request answered with 401 once the network is back (a mistyped password is one) would
+      // renew the old session behind the login screen.
+      session.suspend();
+      ZenLogger.instance.warn(
+        'Could not renew the persisted session; keeping it for the next launch',
+        internalData: error.internalData,
+      );
+      return null;
+    });
   }
 
   /// True when an auth link was present but could not be turned into a session (expired, already

@@ -17,6 +17,7 @@ import zen.identity.auth.SessionService;
 import zen.identity.auth.SupabaseAuthClient;
 import zen.identity.auth.RedirectTargets;
 import zen.identity.auth.SupabaseSessionResponse;
+import zen.identity.auth.SupabaseUnavailableException;
 import zen.identity.auth.SupabaseVerifyRequest;
 import zen.proto.v1.Identity;
 import zen.proto.v1.AuthConfirmRequest;
@@ -29,11 +30,13 @@ import zen.proto.v1.ZenError;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
+import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
 import jakarta.ws.rs.WebApplicationException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,6 +57,17 @@ class AuthResourceTest {
 
   /** The real bean: the tests assert against whatever this deployment actually permits. */
   @jakarta.inject.Inject RedirectTargets redirectTargets;
+
+  @jakarta.inject.Inject CircuitBreakerMaintenance circuitBreakers;
+
+  /**
+   * The mocked client sits behind the real circuit breaker, which the whole suite shares. A test of
+   * a provider outage would otherwise leave it open, and the next test to sign in would get a 500.
+   */
+  @AfterEach
+  void closeCircuitBreakers() {
+    circuitBreakers.resetAll();
+  }
 
   /** An auto-confirm signup / login response: a session with a confirmed nested user. */
   private SupabaseSessionResponse session(String email) {
@@ -640,6 +654,77 @@ class AuthResourceTest {
     JsonFormat.parser().merge(resp.getBody().asString(), error);
     assertEquals("service_unavailable", error.getCode());
     verify(authClient).verify(any());
+  }
+
+  /*
+   * The refresh answers below are a contract with the client: isSessionRefused (zen_identity, Dart)
+   * deletes a device's stored refresh token on exactly these 401 codes and keeps it on anything
+   * else. None of them may touch the cookies, which would delete the token by another route.
+   */
+
+  @Test
+  void refresh_missingToken_isRefusedAsUnauthorized() throws Exception {
+    assertRefreshAnswers(refresh(null), 401, "unauthorized");
+  }
+
+  @Test
+  void refresh_tokenTheProviderRefuses_isRefusedAsUnauthorized() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(providerAnswer(400, "{\"error_code\":\"refresh_token_not_found\"}"));
+    assertRefreshAnswers(refresh("spent"), 401, "unauthorized");
+  }
+
+  @Test
+  void refresh_tokenAnOlderProviderRefuses_isRefusedAsInvalidCredentials() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(providerAnswer(400, "{\"error\":\"invalid_grant\"}"));
+    assertRefreshAnswers(refresh("spent"), 401, "invalid_credentials");
+  }
+
+  @Test
+  void refresh_providerRateLimit_isNotARefusal() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(
+            providerAnswer(
+                429,
+                "{\"error_code\":\"over_request_rate_limit\",\"msg\":\"Request rate limit reached\"}"));
+    assertRefreshAnswers(refresh("good"), 429, "rate_limited");
+  }
+
+  @Test
+  void refresh_providerOutage_isNotARefusal() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(new SupabaseUnavailableException(502));
+    assertRefreshAnswers(refresh("good"), 503, "service_unavailable");
+  }
+
+  @Test
+  void refresh_providerUnreachable_isNotARefusal() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(new RuntimeException("connection timed out"));
+    assertRefreshAnswers(refresh("good"), 500, "internal_error");
+  }
+
+  private static WebApplicationException providerAnswer(int status, String body) {
+    return new WebApplicationException(
+        jakarta.ws.rs.core.Response.status(status).entity(body).build());
+  }
+
+  private static Response refresh(String token) {
+    var request = given().header(HEADER, "json").contentType("application/json");
+    if (token != null) {
+      request = request.cookie(SessionService.REFRESH_COOKIE, token);
+    }
+    return request.when().post("/api/v1/auth/refresh").andReturn();
+  }
+
+  private static void assertRefreshAnswers(Response resp, int status, String code)
+      throws Exception {
+    assertEquals(status, resp.statusCode());
+    ZenError.Builder error = ZenError.newBuilder();
+    JsonFormat.parser().merge(resp.getBody().asString(), error);
+    assertEquals(code, error.getCode());
+    assertTrue(resp.getHeaders().getValues("Set-Cookie").isEmpty());
   }
 
   @Test

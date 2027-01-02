@@ -98,6 +98,10 @@ class CookieJarClient extends ZenSessionClient {
     return true;
   }
 
+  /// Empties the in-process jar and keeps the stored token for a later [restore].
+  @override
+  void suspend() => _jar.clear();
+
   /// Forgets the session everywhere: the in-process jar and the persistent store.
   ///
   /// Logout already clears the jar through the server's `Max-Age=0` cookies, but that path only

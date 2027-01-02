@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 ## Unreleased
 
+- `dismissZenMessage(context)` removes the message `showZenMessage` is showing, with or without an
+  action and with accessible navigation on; with no message it does nothing (#384).
+- On Apple platforms a message's action may show another message. The first one was removed twice,
+  which threw.
 - On Apple platforms a `ZenSegmentedControl` segment is at least 44 points tall, Apple's minimum tap
   target; it was 35, so a screen holding one is a few points taller (#352).
 - On Apple platforms an unchecked `ZenCheckboxRow` box and an unchosen `ZenRadioGroup` radio are

@@ -103,6 +103,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(undone, 1);
     expect(find.text('Signed out'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.logout));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('Signed out'), findsOneWidget);
+    dismissZenMessage(tester.element(find.text('Profile')));
+    await tester.pump();
+    expect(find.text('Signed out'), findsNothing);
+    expect(undone, 1);
     expect(tester.takeException(), isNull);
   });
 }

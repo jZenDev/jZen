@@ -20,7 +20,7 @@ Import `package:zen_ui_widgets/zen_ui_widgets.dart` and use:
 | Action button | `ZenButton(label:, onPressed:, variant:)` - `primary`, `secondary`, `text`; `isLoading`, `icon` | `ElevatedButton`, `FilledButton`, `OutlinedButton`, `TextButton` |
 | Icon-only button | `ZenIconButton(icon:, label:, onPressed:, badge:)` - `label` is the accessible name and the Material tooltip; `badge` is a count read with it | `IconButton` |
 | A page with a top bar | `ZenPageScaffold(title:, onBack:, actions: [ZenIconButton...], body:)` - the title is the heading; back is implied on a pushed route | `Scaffold` + `AppBar` |
-| A transient message | `showZenMessage(context, text, backgroundColor:, actionLabel:, onAction:)` - a snack bar on Material, a toast on Apple; an action (Undo) keeps it up until dealt with | `ScaffoldMessenger...showSnackBar` |
+| A transient message | `showZenMessage(context, text, backgroundColor:, actionLabel:, onAction:)` - a snack bar on Material, a toast on Apple; an action (Undo) keeps it up until dealt with; `dismissZenMessage(context)` takes it down when its subject is gone (another person signed in) | `ScaffoldMessenger...showSnackBar` |
 | One choice from a list | `ZenSelect<T>(label:, items:, itemLabel:, value:, onChanged:)` | `DropdownButton(FormField)` |
 | Few exclusive options | `ZenSegmentedControl<T>(segments: [ZenSegment(value:, label:)], selected:, onChanged:)` | `SegmentedButton` |
 | Boolean setting | `ZenSwitchRow(label:, value:, onChanged:)` | `SwitchListTile`, `Switch` |

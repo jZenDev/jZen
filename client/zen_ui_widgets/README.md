@@ -574,6 +574,14 @@ both `actionLabel` and `onAction` together for an optional action.
 showZenMessage(context, messages.saved, actionLabel: messages.undo, onAction: undo);
 ```
 
+`dismissZenMessage` removes the message on screen without running its action, and does nothing when
+there is none. Call it when the message's subject is gone, such as when another person signs in: the
+message sits over the whole app, so closing the routes does not remove it.
+
+```dart
+dismissZenMessage(context);
+```
+
 ## Localization and platform selection
 
 Register `zenWidgetsLocaleDelegate` alongside the app's other delegates in

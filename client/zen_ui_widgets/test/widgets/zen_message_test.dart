@@ -23,6 +23,12 @@ final Map<String, Show> shows = <String, Show>{
   'cupertino': showCupertinoZenMessage,
 };
 
+final Map<String, void Function(BuildContext context)> dismissals =
+    <String, void Function(BuildContext context)>{
+      'material': dismissMaterialZenMessage,
+      'cupertino': (_) => dismissCupertinoZenMessage(),
+    };
+
 Future<BuildContext> pumpScreen(
   WidgetTester tester, {
   ThemeData? theme,
@@ -155,6 +161,86 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Deleted'), findsNothing);
+      });
+
+      for (final bool accessible in <bool>[false, true]) {
+        for (final bool action in <bool>[false, true]) {
+          testWidgets('is dismissed by the app (action: $action, accessible: $accessible)', (
+            tester,
+          ) async {
+            final BuildContext context = await pumpScreen(tester, accessibleNavigation: accessible);
+            int undone = 0;
+            entry.value(
+              context,
+              'Deleted',
+              actionLabel: action ? 'Undo' : null,
+              onAction: action ? () => undone++ : null,
+            );
+            await tester.pumpAndSettle(const Duration(milliseconds: 100));
+            expect(find.text('Deleted'), findsOneWidget);
+
+            dismissals[entry.key]!(context);
+            await tester.pump();
+            expect(find.text('Deleted'), findsNothing);
+            expect(undone, 0);
+          });
+        }
+      }
+
+      testWidgets('dismissing with no message does nothing', (tester) async {
+        final BuildContext context = await pumpScreen(tester);
+        dismissals[entry.key]!(context);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Screen'), findsOneWidget);
+      });
+
+      testWidgets('a message shown right after a dismissal appears and expires', (tester) async {
+        final BuildContext context = await pumpScreen(tester);
+        entry.value(context, 'First', actionLabel: 'Undo', onAction: () {});
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        dismissals[entry.key]!(context);
+        entry.value(context, 'Second');
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+
+        await tester.pump(zenMessageDuration + const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Second'), findsNothing);
+      });
+
+      testWidgets('an action may dismiss the message itself', (tester) async {
+        final BuildContext context = await pumpScreen(tester);
+        entry.value(
+          context,
+          'Deleted',
+          actionLabel: 'Undo',
+          onAction: () => dismissals[entry.key]!(context),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Deleted'), findsNothing);
+      });
+
+      testWidgets('an action may show another message', (tester) async {
+        final BuildContext context = await pumpScreen(tester);
+        entry.value(
+          context,
+          'Deleted',
+          actionLabel: 'Undo',
+          onAction: () => entry.value(context, 'Restored'),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+        expect(find.text('Deleted'), findsNothing);
+        expect(find.text('Restored'), findsOneWidget);
+        await tester.pump(zenMessageDuration * 2);
+        await tester.pumpAndSettle();
       });
 
       testWidgets('action expires after navigation', (tester) async {

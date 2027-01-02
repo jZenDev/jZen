@@ -30,7 +30,8 @@
 /// * [ZenTextField] — a labelled text input, the base of [ZenAmountField].
 /// * [ZenProgressIndicator], [ZenProgressBar] — an indeterminate spinner and a determinate bar.
 /// * [ZenPageScaffold] — a page: a top bar (title, back, actions) over a body.
-/// * [showZenMessage] — a transient message: a snack bar on Material, a toast on Apple.
+/// * [showZenMessage] — a transient message: a snack bar on Material, a toast on Apple;
+///   [dismissZenMessage] takes it down early.
 /// * [FocusRing] — the focus indicator the above use, for an app's own controls.
 /// * [AdaptiveInkWell] — an adaptive tap target for custom content.
 ///
@@ -67,7 +68,7 @@ export 'src/slider/zen_range_slider.dart' show ZenRangeSlider;
 export 'src/slider/zen_slider.dart' show ZenSlider;
 export 'src/list/zen_list_item_actions.dart'
     show ZenListItemAction, ZenListItemActionVariant, ZenListItemActions;
-export 'src/message/zen_message.dart' show showZenMessage, zenMessageDuration;
+export 'src/message/zen_message.dart' show dismissZenMessage, showZenMessage, zenMessageDuration;
 export 'src/page/zen_page_route.dart' show ZenPageRoute;
 export 'src/page/zen_page_scaffold.dart' show ZenPageScaffold;
 export 'src/page/zen_page_width_scope.dart' show ZenPageWidthScope;

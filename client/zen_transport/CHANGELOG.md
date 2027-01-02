@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `ZenClient.recoverSession` is now `ZenSessionRecovery Function()?`; it was
+  `Future<bool> Function()?`. With `zen_identity`'s repository, replace a callback around
+  `refreshSession()` with `recoverSession: () => identityRepository`, on every client that shares
+  the session client. An application with its own sign-in implements `ZenSessionRecovery` (ADR-105).
+- **Fix:** a request refused with 401 is no longer sent again once the session it was sent in has
+  ended or somebody else has signed in, which could write one person's data into another's. It is
+  also not sent again if the session was not known when it left. Concurrent 401s share a renewal
+  only within one session.
+- **Fix:** on native, `CookieJarClient` takes a request's cookies and CSRF token when the request
+  is made, not after its connection has opened, so a sign-in in between cannot put the next
+  person's cookies on it.
+
 ## 0.1.0
 
 - Initial release. The dual-mode transport seam and the HTTP client:

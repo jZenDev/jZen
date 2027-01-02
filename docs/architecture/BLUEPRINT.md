@@ -199,7 +199,10 @@ session in the first place. `POST /auth/confirm` creates a session from a creden
 supplies, so it also requires a browser request to be same-origin; under `quarkus:dev` only, an
 origin listed in `zen.csrf.dev-confirm-origins` is accepted too (ADR-099). On the client, `ZenClient.recoverSession` turns a 401 into one renewal
 and one replay, so the hour-long access token is renewed from the seven-day refresh token instead of
-ending the session. Separately, `POST /auth/logout` now calls
+ending the session. The replay happens only while the session the request was sent in is still the
+current one: the cookies belong to the device, so after somebody else has signed in, a replay would
+write the first person's request into the second's data. The identity repository supplies that
+answer as a `ZenSessionRecovery` (ADR-105). Separately, `POST /auth/logout` now calls
 GoTrue `POST /logout?scope=local` with the caller's access token, so the refresh token behind the
 cleared cookie stops working upstream instead of staying valid for its remaining seven days. A
 failed revocation is logged and does **not** block the cookie clearing — a user who presses sign

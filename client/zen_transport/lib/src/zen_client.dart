@@ -268,7 +268,7 @@ class ZenClient {
   /// Sends a POST request with an optional typed [body] and decodes the response into [T].
   ///
   /// Set [recoverSessionOn401] to false when a 401 may follow consumption of a one-time
-  /// credential; otherwise a successful session renewal replays the POST.
+  /// credential; otherwise a successful renewal of the sender's own session replays the POST.
   Future<ZenResult<T>> post<T extends GeneratedMessage>(
     T Function() createEmpty,
     String path, {

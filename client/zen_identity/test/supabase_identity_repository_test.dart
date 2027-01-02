@@ -7,6 +7,22 @@ import 'package:zen_core/zen_core.dart';
 import 'package:zen_identity/zen_identity.dart';
 import 'package:zen_transport/zen_transport.dart' as pb;
 
+/// Always claims a live session and a successful renewal, and counts the renewals.
+class _CountingRecovery implements pb.ZenSessionRecovery {
+  _CountingRecovery(this._onRenew);
+
+  final void Function() _onRenew;
+
+  @override
+  Object? get currentSession => 'alice';
+
+  @override
+  Future<bool> renewSession() async {
+    _onRenew();
+    return true;
+  }
+}
+
 /// Drives [SupabaseIdentityRepository] through a real [pb.ZenClient] whose HTTP layer is a
 /// [MockClient], so the repository, the transport codec, and the proto <-> contract mapping
 /// are all exercised without a live backend. The client is pinned to JSON so responses are
@@ -179,10 +195,7 @@ void main() {
           requests++;
           return jsonResponse(pb.ZenError(code: 'invalid_or_expired').toProto3Json(), status: 401);
         }),
-        recoverSession: () async {
-          refreshes++;
-          return true;
-        },
+        recoverSession: () => _CountingRecovery(() => refreshes++),
       );
       final repo = SupabaseIdentityRepository(client: client);
 

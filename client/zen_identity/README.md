@@ -47,6 +47,35 @@ ProviderScope(
 );
 ```
 
+That minimal form renews nothing: a 401 reaches the caller, and on native no session cookie is
+kept between requests. To keep a session, give the repository a client on a session client, and take
+`recoverSession` from the repository itself:
+
+```dart
+final session = createSessionClient();
+late final SupabaseIdentityRepository identity;
+identity = SupabaseIdentityRepository(
+  client: ZenClient(baseUrl: zenApiUrl, httpClient: session, recoverSession: () => identity),
+);
+```
+
+**Every `ZenClient` on that session client takes the same `recoverSession: () => identity`.** The
+repository sees each sign-in and sign-out that goes through it, so it can tell whether a refused
+request is still its sender's to repeat (`ZenSessionRecovery`, in
+[`zen_transport`](../zen_transport/README.md)). An application that signs people in some other way
+supplies its own implementation; with this repository, its requests would not be sent again.
+
+What is not sent again, even though it was refused:
+
+- a request sent before the repository knows who is signed in (a launch learns it from
+  `refreshSession()` or `getCurrentIdentity()`);
+- a sign-in or sign-out, and anything refused while one is unfinished;
+- any request, once a renewal has turned out to be somebody else's (on the web another tab can
+  change the cookies unnoticed), until the application asks who is signed in.
+
+This covers replay only. On native, a renewal answered late can still overwrite the next person's
+cookies ([#397](https://github.com/jZenDev/jZen/issues/397)).
+
 ## 🧪 Testing
 
 `task test:client` runs the suite (pure Dart). Directly: `cd client/zen_identity && dart test`.

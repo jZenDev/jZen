@@ -511,6 +511,18 @@ Already-sent legacy links can still return live tokens in the URL fragment (ADR-
 posts those to `POST /api/v1/auth/session`, where the server validates them before a session exists.
 In both cases, the client does not decode, validate or trust provider credentials itself.
 
+## A refused request is sent again only for its sender
+
+- **Every `ZenClient` on one session client takes its `recoverSession` from the same
+  `ZenSessionRecovery`**, the identity repository's own client included. With the framework's
+  sign-in that is `SupabaseIdentityRepository`; an application that signs people in some other way
+  supplies its own implementation (ADR-105).
+
+**Why.** The cookies belong to the device, not to the request. A renewal can succeed for somebody
+who signed in while the request was waiting, and replaying then writes one person's data into
+another's with nothing on screen for either. Only whatever signs people in sees each change of
+session, so it is the one that can say a replay is still the sender's.
+
 ## Client config is compile-time (non-negotiable)
 
 - The Dart/Flutter client **keeps compile-time config** (`String.fromEnvironment`) and the

@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 ## Unreleased
 
+- A disabled `ZenListRow` is grey on Apple platforms, as it already was on Material: its text and
+  leading icon take `CupertinoColors.inactiveGray` unless the caller set a colour. A trailing icon
+  keeps its colour there, because a trailing button still works. On every platform a disabled row
+  that was given an `onTap` is announced as an unavailable button; it was read as plain text (#378).
 - On Apple platforms a `ZenSegmentedControl` segment is at least 44 points tall, Apple's minimum tap
   target; it was 35, so a screen holding one is a few points taller (#352).
 - On Apple platforms an unchecked `ZenCheckboxRow` box and an unchosen `ZenRadioGroup` radio are

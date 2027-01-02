@@ -118,8 +118,12 @@ ZenSwitchRow(label: messages.archived, subtitle: messages.archivedHelp, value: a
 
 An adaptive row with optional leading and trailing widgets. Supply `title` and `subtitle` as
 strings, or use `titleContent` and `subtitleContent` for rich widgets. An omitted `onTap` makes
-the row non-interactive; `enabled: false` disables row activation. Trailing controls remain
-independently operable. Apple platforms use a Cupertino row; other platforms use Material.
+the row non-interactive; `enabled: false` disables row activation and greys the text and the
+leading icon, except where you set a colour yourself. A trailing icon keeps its colour on Apple
+platforms and is greyed by Material elsewhere. A disabled row that has an `onTap` is announced as
+an unavailable button, so keep passing the callback for a step that cannot be taken yet; without
+one the row is read as text. Trailing controls remain independently operable. Apple platforms use
+a Cupertino row; other platforms use Material.
 On a narrow Apple row, trailing content moves below the subtitle so amounts and labels have room.
 Wrap the row in `ZenListItemActions` to add platform-adaptive item actions.
 

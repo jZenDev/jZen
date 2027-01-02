@@ -45,10 +45,14 @@ class ZenListRow extends StatelessWidget {
 /// Builds the Cupertino implementation for platform-independent tests.
 Widget buildCupertinoListRow(BuildContext context, ZenListRow rowData) {
   final callback = rowData.enabled ? rowData.onTap : null;
-  final titleWidget = rowData._titleWidget;
-  final subtitleWidget = rowData._subtitleWidget;
-  final leading = rowData.leading;
-  final trailing = rowData.trailing;
+  // ListTile greys a disabled row by itself; CupertinoListTile has no disabled state.
+  Widget? greyed(Widget? slot, {bool icons = true}) =>
+      rowData.enabled || slot == null ? slot : _greyCupertinoSlot(context, slot, icons: icons);
+  final titleWidget = greyed(rowData._titleWidget)!;
+  final subtitleWidget = greyed(rowData._subtitleWidget);
+  final leading = greyed(rowData.leading);
+  // A trailing button still works in a disabled row, so its icon must not look disabled.
+  final trailing = greyed(rowData.trailing, icons: false);
   final row = LayoutBuilder(
     builder: (context, constraints) {
       // CupertinoListTile gives its trailing child unbounded width. On a narrow
@@ -81,7 +85,9 @@ Widget buildCupertinoListRow(BuildContext context, ZenListRow rowData) {
     },
   );
   if (callback == null) {
-    return rowData.enabled ? row : Semantics(enabled: false, child: row);
+    if (rowData.enabled) return row;
+    final disabledRow = Semantics(enabled: false, child: row);
+    return rowData.onTap == null ? disabledRow : _unavailableControl(disabledRow);
   }
   return FocusRing.wrapping(
     child: FocusableActionDetector(
@@ -102,6 +108,27 @@ Widget buildCupertinoListRow(BuildContext context, ZenListRow rowData) {
   );
 }
 
+/// Gives [slot] the Cupertino disabled colour as its default, so a colour the caller set stays.
+Widget _greyCupertinoSlot(BuildContext context, Widget slot, {required bool icons}) {
+  final color = CupertinoColors.inactiveGray.resolveFrom(context);
+  return DefaultTextStyle.merge(
+    style: TextStyle(color: color),
+    child: icons
+        ? IconTheme.merge(
+            data: IconThemeData(color: color),
+            child: slot,
+          )
+        : slot,
+  );
+}
+
+/// Announces a disabled [row] that has an action as a button that cannot be pressed.
+///
+/// Without the button role a screen reader reads it as ordinary text, and the web engine writes no
+/// `aria-disabled`. It is not a container: the row must merge into the node on which
+/// `ZenListItemActions` puts its custom actions, or they would sit on a node with no name.
+Widget _unavailableControl(Widget row) => Semantics(button: true, child: row);
+
 /// Builds the Material implementation for platform-independent tests.
 Widget buildMaterialListRow(BuildContext context, ZenListRow rowData) {
   final callback = rowData.enabled ? rowData.onTap : null;
@@ -116,5 +143,6 @@ Widget buildMaterialListRow(BuildContext context, ZenListRow rowData) {
     enabled: rowData.enabled,
     onTap: callback,
   );
-  return callback == null ? row : FocusRing.wrapping(child: row);
+  if (callback != null) return FocusRing.wrapping(child: row);
+  return rowData.onTap == null ? row : _unavailableControl(row);
 }

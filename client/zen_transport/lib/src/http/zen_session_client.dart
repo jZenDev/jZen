@@ -24,6 +24,10 @@ abstract class ZenSessionClient extends http.BaseClient {
   /// as signed out, so no later request may carry the session, but the stored token is still good
   /// and a later [restore], usually on the next launch, picks it up again. [clear] is the one for
   /// a session that is over.
+  ///
+  /// It does not cancel a request already sent: an answer that arrives later still delivers its
+  /// cookies, because a rotated refresh token that was not stored would be lost. This matters only
+  /// to a caller that gives up on a request before it is answered.
   void suspend();
 
   /// Ends the session in this client and in any persistent store behind it.

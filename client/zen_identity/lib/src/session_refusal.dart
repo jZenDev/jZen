@@ -1,8 +1,10 @@
 import 'package:zen_core/zen_core.dart';
 import 'package:zen_transport/zen_transport.dart' show ZenTransportError;
 
-/// The codes `POST /api/v1/auth/refresh` answers 401 with. Each one is the server's own statement
-/// that this refresh token opens no session (`IdentityService.refresh` on the server).
+/// The codes `POST /api/v1/auth/refresh` answers 401 with (`IdentityService.refresh` on the server).
+///
+/// The server also answers `unauthorized` to a provider error it does not recognise, so a 401 is the
+/// server's decision about the session, not proof that the provider rejected this very token.
 const Set<String> _refusalCodes = {'unauthorized', 'invalid_credentials', 'email_not_confirmed'};
 
 /// Whether [error], returned by `IdentityRepository.refreshSession()`, means that the server

@@ -99,12 +99,12 @@ class IdentitySessionStore extends AsyncNotifier<Identity?> {
         return null;
       }
       // Nobody refused the token, so it stays in the store for the next launch. It must leave the
-      // jar, though: this store now says "signed out", and with the cookie still there the first
-      // request answered with 401 once the network is back (a mistyped password is one) would
-      // renew the old session behind the login screen.
+      // jar, though: this store now says "signed out", so no later request may carry the old
+      // session, or renew it behind the login screen after an unrelated 401 such as a mistyped
+      // password.
       session.suspend();
       ZenLogger.instance.warn(
-        'Could not renew the persisted session; keeping it for the next launch',
+        'Could not renew the persisted session; keeping it for the next launch: ${error.message}',
         internalData: error.internalData,
       );
       return null;

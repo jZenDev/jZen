@@ -610,6 +610,15 @@ void main() {
       expect(seen, ['/alice', '/bob', '/bob2', '/bob', '/bob2']);
     });
 
+    test('a request is not replayed while it stays unknown who is signed in', () async {
+      // Unknown before and after is not "the same session".
+      final recovery = _Recovery(() async => true, currentSession: null);
+      final (:client, :seen) = clientWith(recovery);
+
+      expect(codeOf(await client.post(HealthStatus.new, '/write')), 'unauthorized');
+      expect(seen, ['/write']);
+    });
+
     test('a request sent when nobody was known to be signed in is not replayed', () async {
       final recovery = _Recovery(() async => true, currentSession: null);
       final gate = Completer<void>();

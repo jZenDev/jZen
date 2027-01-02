@@ -56,6 +56,13 @@ List<SemanticsData> nodesWith(WidgetTester tester, SemanticsAction action) {
 /// neither enabled nor disabled.
 bool isEnabled(SemanticsData data) => data.flagsCollection.isEnabled == Tristate.isTrue;
 
+/// The colour the text [text] is painted in, after every theme and default style is applied.
+Color? paintedColor(WidgetTester tester, String text) => tester
+    .widget<RichText>(find.descendant(of: find.text(text), matching: find.byType(RichText)))
+    .text
+    .style
+    ?.color;
+
 /// Number of non-overlapping occurrences of [needle] in [haystack].
 int occurrences(String haystack, String needle) => needle.allMatches(haystack).length;
 

@@ -107,7 +107,8 @@ ZenIconButton(icon: Icons.notifications, label: messages.notifications,
 ### ZenSwitchRow
 
 An on/off setting whose entire row activates. `subtitle` is optional and null `onChanged` disables
-it. The caller owns the value. Apple builds use a Cupertino switch without Material ripple.
+it, which greys the label and subtitle as well as the switch. The caller owns the value. Apple
+builds use a Cupertino switch without Material ripple.
 
 ```dart
 ZenSwitchRow(label: messages.archived, subtitle: messages.archivedHelp, value: archived,
@@ -161,9 +162,9 @@ The caller owns `value`: `true` and `false` are a plain checkbox, and **`null` i
 definite answer — a mixed or unchecked row reports `true`, a checked one `false` — so a parent
 checkbox over a list becomes "all selected" on its first tap; the control never cycles back into
 mixed by itself, because only the app knows what its group holds. `subtitle` is read after the
-label, and a null `onChanged` disables the row. Apple builds draw a Cupertino checkbox with no
-Material ripple, and an unchecked box is outlined in the theme's `outline` colour (at least 3:1
-against the page) instead of Cupertino's own pale grey.
+label, and a null `onChanged` disables the row and greys its text. Apple builds draw a Cupertino
+checkbox with no Material ripple, and an unchecked box is outlined in the theme's `outline` colour
+(at least 3:1 against the page) instead of Cupertino's own pale grey.
 
 ```dart
 ZenCheckboxRow(label: messages.acceptTerms, subtitle: messages.acceptTermsHelp,
@@ -182,8 +183,8 @@ accessible name — do not repeat it in a heading of your own), `ZenRadioOption`
 selected `value`. **A null `value` means nothing is chosen yet**: no option is selected and
 `onChanged` stays silent until the user picks one. The group never reports null — once chosen, an
 answer can be changed but not cleared, so offer a "None" option when that is a real answer. A
-`ZenRadioOption` with `enabled: false` is shown and announced as disabled and the keyboard skips
-it; a null `onChanged` disables the whole group. Option values must be unique.
+`ZenRadioOption` with `enabled: false` is greyed, text included, and announced as disabled, and the
+keyboard skips it; a null `onChanged` disables the whole group. Option values must be unique.
 
 A group needs at least one option. A list that comes from data may hold exactly one: it still
 starts unchosen under a null `value`, and a tap or Space chooses it (the arrow keys have nowhere

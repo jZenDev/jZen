@@ -141,6 +141,25 @@ void main() {
       }
 
       for (final MapEntry<String, ThemeData> theme in auditThemes.entries) {
+        testWidgets('only a disabled row greys its text (${theme.key})', (tester) async {
+          await pumpApp(
+            tester,
+            row(entry.value, subtitle: 'Hidden from lists'),
+            theme: theme.value,
+          );
+          expect(paintedColor(tester, 'Archived'), theme.value.disabledColor);
+          expect(paintedColor(tester, 'Hidden from lists'), theme.value.disabledColor);
+
+          await pumpApp(
+            tester,
+            row(entry.value, subtitle: 'Hidden from lists', onChanged: (_) {}),
+            theme: theme.value,
+          );
+          final ColorScheme colors = theme.value.colorScheme;
+          expect(paintedColor(tester, 'Archived'), colors.onSurface);
+          expect(paintedColor(tester, 'Hidden from lists'), colors.onSurfaceVariant);
+        });
+
         testWidgets('meets AA text contrast (${theme.key})', (tester) async {
           final SemanticsHandle handle = tester.ensureSemantics();
           await pumpApp(

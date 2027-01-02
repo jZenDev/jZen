@@ -35,6 +35,7 @@ class ZenCupertinoRadioRow<T extends Object> extends StatelessWidget {
         context,
         label: option.label,
         subtitle: option.subtitle,
+        enabled: enabled,
         // Not the radio's own tap target: the whole row is one, so a label tap chooses too.
         onTap: enabled ? () => group?.onChanged(option.value) : null,
         focusable: false,

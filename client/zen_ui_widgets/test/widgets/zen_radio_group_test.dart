@@ -439,6 +439,35 @@ void main() {
       }
 
       for (final MapEntry<String, ThemeData> theme in auditThemes.entries) {
+        testWidgets('only a disabled option greys its text (${theme.key})', (tester) async {
+          const List<ZenRadioOption<Plan>> choices = <ZenRadioOption<Plan>>[
+            ZenRadioOption<Plan>(value: Plan.monthly, label: 'Monthly', subtitle: 'Cancel anytime'),
+            ZenRadioOption<Plan>(
+              value: Plan.yearly,
+              label: 'Yearly',
+              subtitle: 'Two months free',
+              enabled: false,
+            ),
+          ];
+          final ColorScheme colors = theme.value.colorScheme;
+          final Color grey = theme.value.disabledColor;
+
+          await pumpApp(
+            tester,
+            radioGroup(entry.value, choices: choices, onChanged: (_) {}),
+            theme: theme.value,
+          );
+          expect(paintedColor(tester, 'Monthly'), colors.onSurface);
+          expect(paintedColor(tester, 'Cancel anytime'), colors.onSurfaceVariant);
+          expect(paintedColor(tester, 'Yearly'), grey);
+          expect(paintedColor(tester, 'Two months free'), grey);
+
+          // A null onChanged disables every option, whatever each one says.
+          await pumpApp(tester, radioGroup(entry.value, choices: choices), theme: theme.value);
+          expect(paintedColor(tester, 'Monthly'), grey);
+          expect(paintedColor(tester, 'Cancel anytime'), grey);
+        });
+
         testWidgets('meets AA text contrast (${theme.key})', (tester) async {
           final SemanticsHandle handle = tester.ensureSemantics();
           await pumpApp(

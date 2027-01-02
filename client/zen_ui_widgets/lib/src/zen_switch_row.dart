@@ -74,8 +74,10 @@ Widget buildCupertinoSwitchRow(
 ) {
   final bool enabled = onChanged != null;
   final ThemeData theme = Theme.of(context);
+  // The switch greys only itself; SwitchListTile gives a disabled row's text this same colour.
+  final Color? disabledColor = enabled ? null : theme.disabledColor;
   final TextStyle? subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
-    color: theme.colorScheme.onSurfaceVariant,
+    color: disabledColor ?? theme.colorScheme.onSurfaceVariant,
   );
 
   return Semantics(
@@ -100,7 +102,7 @@ Widget buildCupertinoSwitchRow(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(label, style: theme.textTheme.bodyLarge),
+                    Text(label, style: theme.textTheme.bodyLarge?.copyWith(color: disabledColor)),
                     if (subtitle != null) Text(subtitle, style: subtitleStyle),
                   ],
                 ),

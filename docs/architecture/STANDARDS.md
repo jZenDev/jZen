@@ -720,7 +720,7 @@ The raw widget comes from `package:material_ui` / `package:cupertino_ui`; `packa
 | An action button | `ZenButton` (`primary` / `secondary` / `text`) | `ElevatedButton`, `FilledButton`, `OutlinedButton`, `TextButton` |
 | An icon-only button (back, close, log out), with an optional count badge | `ZenIconButton` (a required `label` is its name; `badge:` is read with it) | `IconButton`, `CupertinoButton` around an `Icon` |
 | A page: a top bar (title, back, actions) over a body | `ZenPageScaffold` | `Scaffold` + `AppBar`, `CupertinoPageScaffold` + `CupertinoNavigationBar` |
-| A transient message (a confirmation, a failure), with an optional action such as Undo | `showZenMessage` (`actionLabel` + `onAction`) | `ScaffoldMessenger…showSnackBar` |
+| A transient message (a confirmation, a failure), with an optional action such as Undo | `showZenMessage` (`actionLabel` + `onAction`); `dismissZenMessage` when its subject is gone | `ScaffoldMessenger…showSnackBar` |
 | One choice from a list | `ZenSelect<T>` | `DropdownButton`, `DropdownButtonFormField` |
 | One of a few exclusive options | `ZenSegmentedControl<T>` | `SegmentedButton`, `CupertinoSlidingSegmentedControl` |
 | A boolean setting | `ZenSwitchRow` | `SwitchListTile`, `Switch` |

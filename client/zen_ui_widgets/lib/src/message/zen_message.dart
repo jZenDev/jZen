@@ -53,6 +53,21 @@ void showZenMessage(
         );
 }
 
+/// Removes the message [showZenMessage] is showing, at once and without running its action; does
+/// nothing when there is none.
+///
+/// For when what the message is about is gone before the message is: another person has signed in,
+/// say, and must not be offered the first one's "Undo". A message with an action has no timer under
+/// accessible navigation, so nothing else would take it down. A message shown right after this
+/// appears as usual.
+///
+/// [context] may be any below the `MaterialApp`, including in its `builder`; it need not be the one
+/// the message was shown from. In an app that adds a `ScaffoldMessenger` of its own, it must reach
+/// the same one. On Material this removes that messenger's current snack bar, whoever showed it, as
+/// showing a message does.
+void dismissZenMessage(BuildContext context) =>
+    zenIsApplePlatform ? dismissCupertinoZenMessage() : dismissMaterialZenMessage(context);
+
 /// The text colour for [background]: black or white, whichever reads better. Null [background] is
 /// the theme's `inverseSurface`, whose own pair is used.
 Color _foregroundFor(ColorScheme scheme, Color? background) => background == null
@@ -72,7 +87,7 @@ void showMaterialZenMessage(
 }) {
   final Color foreground = _foregroundFor(Theme.of(context).colorScheme, backgroundColor);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  messenger.removeCurrentSnackBar();
+  dismissMaterialZenMessage(context);
   if (actionLabel == null) {
     messenger.showSnackBar(SnackBar(content: Text(message), backgroundColor: backgroundColor));
     return;
@@ -113,13 +128,26 @@ void showMaterialZenMessage(
   );
 }
 
+/// Removes the Material message; see [showMaterialZenMessage].
+void dismissMaterialZenMessage(BuildContext context) =>
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+
 /// The toast on screen, if any: one at a time, so a new message replaces it.
 OverlayEntry? _showing;
 
+/// Removes [entry] if it is still the one showing. A toast's action may itself dismiss or replace
+/// the toast, which then asks to be dismissed again; an entry can be removed only once.
 void _dismiss(OverlayEntry entry) {
-  if (identical(_showing, entry)) _showing = null;
+  if (!identical(_showing, entry)) return;
+  _showing = null;
   entry.remove();
   entry.dispose();
+}
+
+/// Removes the Apple message; see [showMaterialZenMessage].
+void dismissCupertinoZenMessage() {
+  final OverlayEntry? entry = _showing;
+  if (entry != null) _dismiss(entry);
 }
 
 /// The Apple message; see [showMaterialZenMessage].
@@ -141,8 +169,7 @@ void showCupertinoZenMessage(
       ? zenMessageDuration * 3
       : zenMessageDuration;
 
-  final OverlayEntry? previous = _showing;
-  if (previous != null) _dismiss(previous);
+  dismissCupertinoZenMessage();
 
   late final OverlayEntry entry;
   entry = OverlayEntry(

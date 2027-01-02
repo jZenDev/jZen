@@ -682,6 +682,13 @@ class AuthResourceTest {
   }
 
   @Test
+  void refresh_unconfirmedEmail_isRefusedAsEmailNotConfirmed() throws Exception {
+    when(authClient.token(eq("refresh_token"), any()))
+        .thenThrow(providerAnswer(400, "{\"error_code\":\"email_not_confirmed\"}"));
+    assertRefreshAnswers(refresh("unconfirmed"), 401, "email_not_confirmed");
+  }
+
+  @Test
   void refresh_providerRateLimit_isNotARefusal() throws Exception {
     when(authClient.token(eq("refresh_token"), any()))
         .thenThrow(

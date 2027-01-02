@@ -43,6 +43,9 @@ ProviderScope(
 );
 ```
 
+This is the minimal form, with no session client and no 401 recovery. A real application passes the
+repository a client that has both; see [`zen_identity`](../zen_identity/README.md).
+
 ### 2. Theming
 
 ```dart

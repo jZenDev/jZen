@@ -45,6 +45,26 @@ dependencies:
     path: ../zen_transport
 ```
 
+## 🔁 Session recovery on 401
+
+A `ZenClient` given a `recoverSession` answers a 401 by renewing the session and sending the request
+once more. Without one, the 401 goes to the caller.
+
+It takes a `ZenSessionRecovery`, not a bare renewal call. The cookies belong to the device, so "a
+session was renewed" does not say the refused request may be sent again: somebody else may have
+signed in while it was waiting.
+
+- `currentSession` stands for the signed-in session. It keeps its value through renewals, changes
+  for good when that session ends or somebody else signs in, and is null while nobody is known to be
+  signed in, including while a sign-in or sign-out is unfinished. A user id alone is not enough,
+  because it repeats when the same person signs in again after somebody else.
+- `renewSession()` returns whether that same session is usable again.
+
+The client replays only if `currentSession` is not null when the request leaves and is unchanged
+both when the 401 arrives and after the renewal. Whatever signs people in implements the interface;
+`zen_identity`'s `SupabaseIdentityRepository` does, and [its README](../zen_identity/README.md) shows
+the wiring.
+
 ## 🧪 Testing
 
 `task test:client` runs the suite; `task test:client:matrix` recompiles the codec selector per

@@ -141,6 +141,12 @@ class CookieJarClient extends ZenSessionClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Taken before the first await: opening the connection takes time, and somebody else may sign
+    // in during it. The request belongs to whoever was signed in when it was made, so it carries
+    // their cookies or is refused - never the next person's.
+    final cookies = List.of(_jar.values);
+    final csrf = _jar[csrfCookieName]?.value;
+
     final bodyBytes = await request.finalize().toBytes();
 
     final ioRequest = await _inner.openUrl(request.method, request.url);
@@ -148,7 +154,7 @@ class CookieJarClient extends ZenSessionClient {
     ioRequest.maxRedirects = request.maxRedirects;
 
     request.headers.forEach(ioRequest.headers.set);
-    ioRequest.cookies.addAll(_jar.values);
+    ioRequest.cookies.addAll(cookies);
 
     // Echo the CSRF cookie back as a header on mutating requests.
     //
@@ -159,7 +165,6 @@ class CookieJarClient extends ZenSessionClient {
     // which platform is really calling.
     //
     // A caller's own header wins, so an explicit per-call value is never overwritten.
-    final csrf = _jar[csrfCookieName]?.value;
     if (csrf != null &&
         csrf.isNotEmpty &&
         isMutatingMethod(request.method) &&

@@ -63,8 +63,12 @@ Future<void> main() async {
   // left open past the hour saw every call fail until it was restarted. The closure is late-bound
   // for the same reason the language one is - it names a repository built on the client it is
   // being handed to, and it is only ever called during a request, by which time both exist.
+  //
+  // The repository itself is handed over, not just its refresh call: the cookies are the device's,
+  // so a refused request may be replayed only while the person who sent it is still signed in, and
+  // the repository is what knows that.
   late final SupabaseIdentityRepository identityRepository;
-  Future<bool> recoverSession() async => (await identityRepository.refreshSession()).isSuccess;
+  ZenSessionRecovery recoverSession() => identityRepository;
 
   identityRepository = SupabaseIdentityRepository(
     client: ZenClient(

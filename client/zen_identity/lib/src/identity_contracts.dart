@@ -164,6 +164,9 @@ abstract class IdentityRepository {
   /// it on the recovery path, which is good for one change within a few minutes of the link; every
   /// other caller must pass the caller's current password or the server refuses the change with
   /// `current_password_required`.
+  ///
+  /// An implementation must never let this reach another person's account: refused because the
+  /// session had run out, it may be sent again only if the same person is still signed in.
   Future<ZenResult<void>> setPassword({required String password, String? currentPassword});
 
   /// Changes the signed-in caller's own language on the server.
@@ -177,6 +180,9 @@ abstract class IdentityRepository {
   /// refused with an error and the stored language is left as it was - never silently replaced by
   /// the fallback. This does not touch the interface language on the device, which the application
   /// owns and which must work before any session exists.
+  ///
+  /// Like [setPassword], it may be sent again after a refusal only if the same person is still
+  /// signed in.
   Future<ZenResult<void>> setLanguage(String language);
 
   /// Rebuilds a session from the refresh token the client already holds.

@@ -1,10 +1,12 @@
 // Exercises the typed send<T> API and the client's two invariants (default codec via
 // selectDefaultCodec; a decode failure surfaces a ZenError, never a silent null).
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
+import 'package:zen_core/zen_core.dart' show ZenResult;
 import 'package:zen_transport/zen_transport.dart';
 
 /// Builds a response carrying [message] encoded in [format], echoing the X-Zen-Transport
@@ -22,6 +24,19 @@ http.Response _encodedResponse(dynamic message, ZenTransportFormat format, int s
           : 'application/x-protobuf',
     },
   );
+}
+
+/// A [ZenSessionRecovery] whose session a test changes by hand, the way a sign-in would.
+class _Recovery implements ZenSessionRecovery {
+  _Recovery(this._renew, {this.currentSession = 'alice'});
+
+  final Future<bool> Function() _renew;
+
+  @override
+  Object? currentSession;
+
+  @override
+  Future<bool> renewSession() => _renew();
 }
 
 void main() {
@@ -353,7 +368,7 @@ void main() {
         baseUrl: 'http://host',
         format: ZenTransportFormat.json,
         httpClient: mock,
-        recoverSession: recover,
+        recoverSession: recover == null ? null : () => _Recovery(recover),
       );
     }
 
@@ -486,17 +501,126 @@ void main() {
         baseUrl: 'http://host',
         format: ZenTransportFormat.json,
         httpClient: mock,
-        recoverSession: () async {
+        recoverSession: () => _Recovery(() async {
           recoveries++;
           final refreshed = await client.post(HealthStatus.new, '/api/v1/auth/refresh');
           return refreshed.isSuccess;
-        },
+        }),
       );
 
       final result = await client.get(HealthStatus.new, '/api/v1/demo/profile');
 
       expect(result.isFailure, isTrue);
       expect(recoveries, 1, reason: 'the nested refresh must not start a second recovery');
+    });
+  });
+
+  // The cookies belong to the device, so a replay is sent as whoever is signed in by then.
+  group('ZenClient replays only within the session a request was sent in', () {
+    /// Answers each path with 401 the first time, once its gate (if any) opens, and 200 after.
+    ({ZenClient client, List<String> seen}) clientWith(
+      _Recovery recovery, {
+      Map<String, Completer<void>> gates = const {},
+    }) {
+      final seen = <String>[];
+      final client = ZenClient(
+        baseUrl: 'http://host',
+        format: ZenTransportFormat.json,
+        recoverSession: () => recovery,
+        httpClient: MockClient((request) async {
+          final path = request.url.path;
+          final first = !seen.contains(path);
+          seen.add(path);
+          if (!first) return _encodedResponse(HealthStatus(), ZenTransportFormat.json, 200);
+          await gates[path]?.future;
+          return _encodedResponse(ZenError(code: 'unauthorized'), ZenTransportFormat.json, 401);
+        }),
+      );
+      return (client: client, seen: seen);
+    }
+
+    String? codeOf(ZenResult<Object?> result) => result.errorOrNull?.internalData?['code'];
+
+    test('somebody else signed in before the 401 arrived: no renewal and no replay', () async {
+      var renewals = 0;
+      final recovery = _Recovery(() async {
+        renewals++;
+        return true;
+      });
+      final gate = Completer<void>();
+      final (:client, :seen) = clientWith(recovery, gates: {'/write': gate});
+
+      final write = client.post(HealthStatus.new, '/write');
+      recovery.currentSession = 'bob';
+      gate.complete();
+
+      expect(codeOf(await write), 'unauthorized');
+      expect(seen, ['/write']);
+      expect(renewals, 0, reason: "Alice's request must not spend Bob's refresh token");
+    });
+
+    test('somebody else signed in while the renewal ran: no request sharing it replays', () async {
+      var renewals = 0;
+      final renewal = Completer<bool>();
+      final recovery = _Recovery(() {
+        renewals++;
+        return renewal.future;
+      });
+      final (:client, :seen) = clientWith(recovery);
+
+      final writes = [
+        client.post(HealthStatus.new, '/a'),
+        client.put(HealthStatus.new, '/b'),
+        client.delete(HealthStatus.new, '/c'),
+      ];
+      await pumpEventQueue();
+      recovery.currentSession = 'bob';
+      renewal.complete(true);
+
+      expect((await Future.wait(writes)).map(codeOf), everyElement('unauthorized'));
+      expect(seen, ['/a', '/b', '/c']);
+      expect(renewals, 1);
+    });
+
+    test("the next person does not share the previous one's renewal", () async {
+      final renewals = <Completer<bool>>[];
+      final recovery = _Recovery(() {
+        renewals.add(Completer<bool>());
+        return renewals.last.future;
+      });
+      final (:client, :seen) = clientWith(recovery);
+
+      final alices = client.post(HealthStatus.new, '/alice');
+      await pumpEventQueue();
+      recovery.currentSession = 'bob';
+      final bobs = client.post(HealthStatus.new, '/bob');
+      await pumpEventQueue();
+      expect(renewals, hasLength(2));
+
+      renewals[0].complete(true);
+      expect(codeOf(await alices), 'unauthorized');
+      // Bob's renewal is still shared by his own requests after Alice's has finished.
+      final bobsSecond = client.post(HealthStatus.new, '/bob2');
+      await pumpEventQueue();
+      expect(renewals, hasLength(2));
+      renewals[1].complete(true);
+
+      expect((await bobs).isSuccess, isTrue);
+      expect((await bobsSecond).isSuccess, isTrue);
+      expect(seen, ['/alice', '/bob', '/bob2', '/bob', '/bob2']);
+    });
+
+    test('a request sent when nobody was known to be signed in is not replayed', () async {
+      final recovery = _Recovery(() async => true, currentSession: null);
+      final gate = Completer<void>();
+      final (:client, :seen) = clientWith(recovery, gates: {'/write': gate});
+
+      final write = client.post(HealthStatus.new, '/write');
+      recovery.currentSession = 'bob';
+      gate.complete();
+
+      expect(codeOf(await write), 'unauthorized');
+      expect(seen, ['/write']);
     });
   });
 }

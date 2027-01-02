@@ -19,6 +19,7 @@ import '../generated/zen/v1/common.pb.dart' as pb;
 import 'zen_codec_selector.dart';
 import 'zen_http_method.dart';
 import 'zen_proto_codec.dart';
+import 'zen_session_recovery.dart';
 import 'zen_transport_error.dart';
 import 'zen_transport_header.dart';
 
@@ -86,7 +87,7 @@ class ZenClient {
   /// `headers:` entry still wins, so a caller that needs a specific locale can override it.
   final String Function()? language;
 
-  /// Given a 401, tries to make the session usable again; returns whether it worked.
+  /// Supplies what renews the session after a 401, so the refused request can be sent again.
   ///
   /// The access token lives an hour and the refresh token behind it lives seven days, so for most
   /// of a session's life the correct answer to a 401 is "renew and try again" rather than "the user
@@ -94,27 +95,45 @@ class ZenClient {
   /// native and never on the web, which left the seven-day token unreachable the moment the hour
   /// ran out mid-session, and every later call failing until the app was restarted.
   ///
-  /// It is a callback rather than a built-in `POST /auth/refresh` because this package owns the
-  /// transport and not the identity surface — the endpoint, its payload, and what counts as
-  /// recovered all belong to whoever wired the client. Leave it null and behaviour is exactly as
-  /// before: a 401 is returned to the caller.
+  /// It is supplied rather than a built-in `POST /auth/refresh` because this package owns the
+  /// transport and not the identity surface — the endpoint, its payload, and who is signed in all
+  /// belong to the identity layer. Leave it null and a 401 is simply returned to the caller. It is
+  /// a callback rather than a value because the identity repository is itself built on a client;
+  /// it is read when a request is sent, by which time both exist:
   ///
-  /// **Replaying is safe.** A 401 is decided before the resource runs, so the original request had
-  /// no effect to repeat for the ordinary cookie-authenticated routes this callback serves.
+  /// ```dart
+  /// late final SupabaseIdentityRepository identity;
+  /// identity = SupabaseIdentityRepository(
+  ///   client: ZenClient(baseUrl: url, httpClient: session, recoverSession: () => identity),
+  /// );
+  /// ```
+  ///
+  /// **A request is replayed only while the session it was sent in is still the current one.** The
+  /// cookies belong to the device, so once somebody else has signed in, a replay would write one
+  /// person's data into another's. [ZenSessionRecovery.currentSession] is read when the request
+  /// leaves, when its 401 arrives, and again when the renewal is done; if it changed, or was not
+  /// known when the request left, the caller gets the 401.
+  ///
+  /// Within one session replaying is safe, because a 401 is decided before the resource runs, so
+  /// the original request had no effect to repeat on the ordinary cookie-authenticated routes.
   /// Endpoints that consume a caller-supplied one-time credential can return 401 after doing work;
   /// pass `recoverSessionOn401: false` to keep those requests single-attempt.
-  final Future<bool> Function()? recoverSession;
+  final ZenSessionRecovery Function()? recoverSession;
 
   final http.Client _httpClient;
   int _requestCounter = 0;
 
-  /// The recovery in flight, shared by every request that hit a 401 at the same moment.
+  /// The recovery in flight, shared by every request of the same session that hit a 401 at the
+  /// same moment.
   ///
   /// One in-flight attempt, not one per request. A screen that fires five calls at once would
   /// otherwise fire five refreshes at once — and the refresh endpoint sits in the rate limiter's
   /// credential bucket at 10/min, so a client trying to recover would throttle itself out of
   /// recovering. Later arrivals await this future instead of starting their own.
-  Future<bool>? _recovery;
+  ///
+  /// It carries the session it renews, because its answer is worth nothing to anyone else: a person
+  /// who signed in while the previous one's renewal was still running needs a renewal of their own.
+  ({Object session, Future<bool> renewed})? _recovery;
 
   /// Generates a unique request ID.
   String _generateRequestId() {
@@ -139,11 +158,24 @@ class ZenClient {
     final uri = Uri.parse('$baseUrl$path');
     final Uint8List? encodedBody = body == null ? null : ZenProtoCodec.encode(body, format);
 
+    // Requests the renewal itself makes are excluded by the zone they run in. Everything else
+    // remembers whose session it leaves with; null means nobody can say, so it is never replayed.
+    final recovery = recoverSessionOn401 && Zone.current[_recoveryZoneKey] != true
+        ? recoverSession?.call()
+        : null;
+    final session = recovery?.currentSession;
+
     var response = await _sendOnce(method, uri, headers, encodedBody);
-    if (recoverSessionOn401 &&
+    if (recovery != null &&
+        session != null &&
         response != null &&
         response.statusCode == 401 &&
-        await _tryRecoverSession()) {
+        // Before renewing, so a session that has ended does not spend the next person's renewal.
+        recovery.currentSession == session &&
+        await _renew(recovery, session) &&
+        // And after it, because somebody may have signed in meanwhile. Nothing is awaited between
+        // this check and the replay, so the answer cannot go stale.
+        recovery.currentSession == session) {
       // Renewed: replay exactly once. A second 401 is the real answer - the session is over, and
       // retrying again would only spend the caller's rate-limit budget on a lost cause.
       response = await _sendOnce(method, uri, headers, encodedBody);
@@ -162,31 +194,30 @@ class ZenClient {
     return _buildResult(response, createEmpty);
   }
 
-  /// Runs the recovery callback at most once at a time, and reports whether the session is usable.
+  /// Renews [session] at most once at a time, and reports whether it is usable.
   ///
-  /// A request arriving while an attempt is already in flight **joins** it rather than starting
-  /// another or giving up: it needs the same answer, and one renewal is what everyone was waiting
-  /// for. Only the requests the callback itself makes are excluded, and they are recognised by the
-  /// zone they run in rather than by "is an attempt in progress" — the two look identical from
-  /// outside, and conflating them makes concurrent callers surface a 401 they could have survived.
-  Future<bool> _tryRecoverSession() {
-    final recover = recoverSession;
-    if (recover == null || Zone.current[_recoveryZoneKey] == true) {
-      return Future.value(false);
-    }
+  /// A request arriving while an attempt for the same session is already in flight **joins** it
+  /// rather than starting another or giving up: it needs the same answer, and one renewal is what
+  /// everyone was waiting for. Only the requests the renewal itself makes are excluded, and [send]
+  /// recognises them by the zone they run in rather than by "is an attempt in progress" — the two
+  /// look identical from outside, and conflating them makes concurrent callers surface a 401 they
+  /// could have survived.
+  Future<bool> _renew(ZenSessionRecovery recovery, Object session) async {
     final inFlight = _recovery;
-    if (inFlight != null) {
-      return inFlight;
+    if (inFlight != null && inFlight.session == session) {
+      return inFlight.renewed;
     }
-    final started = runZoned<Future<bool>>(() async {
-      try {
-        return await recover();
-      } finally {
-        _recovery = null;
-      }
-    }, zoneValues: {_recoveryZoneKey: true});
+    final started = (
+      session: session,
+      renewed: runZoned(recovery.renewSession, zoneValues: {_recoveryZoneKey: true}),
+    );
     _recovery = started;
-    return started;
+    try {
+      return await started.renewed;
+    } finally {
+      // Only its own entry: a later session may have started a renewal of its own by now.
+      if (identical(_recovery?.renewed, started.renewed)) _recovery = null;
+    }
   }
 
   /// The last transport-level failure, kept so the error message can name it.
@@ -237,7 +268,7 @@ class ZenClient {
   /// Sends a POST request with an optional typed [body] and decodes the response into [T].
   ///
   /// Set [recoverSessionOn401] to false when a 401 may follow consumption of a one-time
-  /// credential; otherwise the configured session-recovery callback may replay the POST.
+  /// credential; otherwise a successful session renewal replays the POST.
   Future<ZenResult<T>> post<T extends GeneratedMessage>(
     T Function() createEmpty,
     String path, {

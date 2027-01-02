@@ -177,6 +177,25 @@ void main() {
       }
 
       for (final MapEntry<String, ThemeData> theme in auditThemes.entries) {
+        testWidgets('only a disabled row greys its text (${theme.key})', (tester) async {
+          await pumpApp(
+            tester,
+            row(entry.value, subtitle: 'Required to continue'),
+            theme: theme.value,
+          );
+          expect(paintedColor(tester, 'Accept terms'), theme.value.disabledColor);
+          expect(paintedColor(tester, 'Required to continue'), theme.value.disabledColor);
+
+          await pumpApp(
+            tester,
+            row(entry.value, subtitle: 'Required to continue', onChanged: (_) {}),
+            theme: theme.value,
+          );
+          final ColorScheme colors = theme.value.colorScheme;
+          expect(paintedColor(tester, 'Accept terms'), colors.onSurface);
+          expect(paintedColor(tester, 'Required to continue'), colors.onSurfaceVariant);
+        });
+
         testWidgets('meets AA text contrast (${theme.key})', (tester) async {
           final SemanticsHandle handle = tester.ensureSemantics();
           await pumpApp(

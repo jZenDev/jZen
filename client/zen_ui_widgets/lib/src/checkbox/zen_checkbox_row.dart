@@ -99,6 +99,7 @@ Widget buildCupertinoCheckboxRow(
       context,
       label: label,
       subtitle: subtitle,
+      enabled: enabled,
       onTap: enabled ? toggle : null,
       control: ExcludeFocus(
         child: IgnorePointer(

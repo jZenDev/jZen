@@ -15,6 +15,66 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-105 — A refused request is replayed only in the session it was sent in
+
+**Date:** 2027-01-02. **Status:** proposed. **Refines:** ADR-030.
+
+### Decision
+
+- **`ZenClient.recoverSession` takes a `ZenSessionRecovery`**, through a late-bound
+  `ZenSessionRecovery Function()?`. The interface has two members: `currentSession`, a value
+  standing for the signed-in session, and `renewSession()`, true only when that session is usable
+  again. Whatever signs people in implements it, because nothing else sees every change of session.
+  `SupabaseIdentityRepository` is the framework's implementation.
+- **The client compares `currentSession` three times**: when the request leaves, when its 401
+  arrives (so an ended session does not spend the next person's renewal) and after the renewal.
+  Nothing is awaited between the last comparison and the replay.
+- **Null means never replayed.** It is null while nobody is known to be signed in, and while a
+  sign-in or sign-out is unfinished, because the cookies change before the caller learns the
+  outcome. A sign-in or sign-out request is therefore never replayed itself.
+- **The value is a session object, not a user id.** It is kept through renewals and replaced when
+  the session ends or somebody else signs in. A user id repeats when the same person signs in again
+  after somebody else, and a request left from the earlier session is not theirs to repeat.
+- **A renewal that succeeds for another person is a failure**, and the repository then treats
+  nobody as known.
+- **Concurrent 401s join one renewal only within one session.**
+- **The native cookie jar picks a request's cookies and CSRF token when the request is made**, not
+  after its connection has opened.
+- **This breaks the API.** `Future<bool> Function()?` is gone.
+
+### What was rejected, and why
+
+- **Keeping `Future<bool>`, with each application comparing the person itself.** Easy to forget,
+  and the reference wiring that applications copy did not do it.
+- **One `ZenClient` per signed-in person.** Also left to each application, and it leaves the
+  identity repository's own requests, `setLanguage` and `setPassword`, on the shared client and
+  still replayable as somebody else.
+
+### What this supersedes, and why
+
+- **"on a 401 it runs once, and on success the request is replayed once. Safe because a 401 is
+  decided before the resource runs, so the original had no effect to repeat."** (ADR-030,
+  Decision, "The client renews and replays") → **refined.** *Why:* having had no effect makes a
+  request safe to repeat only for the same person. The cookies belong to the device, so after
+  somebody else signed in, the renewed session was theirs and the first person's write was made in
+  their name (#382).
+
+### Consequence
+
+- Every client on one session client takes its recovery from the same implementation (STANDARDS
+  "A refused request is sent again only for its sender").
+- Some requests that were replayed before now return their 401: one sent before the identity was
+  known, or one refused while a sign-in or sign-out was unfinished.
+- On the web another tab can change the cookies unnoticed. Once a renewal shows it, nothing is
+  replayed until the application asks who is signed in.
+- **Not covered:** on native, a renewal answered late can still overwrite the next person's cookies.
+  This predates the change and is #397.
+- **Verification**, as reported with the change: unit tests over a mocked HTTP client, the codec
+  matrix, and a reviewer's loopback HTTP probes. `task test:e2e` was not run, and nothing ran
+  against a real backend, a browser with several tabs, or a device.
+
+---
+
 ## ADR-104 — A person's edit is written against the version they were shown
 
 **Date:** 2026-12-31. **Status:** accepted. **Refines:** ADR-065.

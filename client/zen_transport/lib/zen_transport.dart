@@ -22,6 +22,7 @@ export 'src/zen_client.dart' show ZenClient, acceptLanguageHeaderName, requestId
 export 'src/zen_codec_selector.dart' show selectDefaultCodec;
 export 'src/zen_http_method.dart' show ZenHttpMethod;
 export 'src/zen_proto_codec.dart';
+export 'src/zen_session_recovery.dart' show ZenSessionRecovery;
 export 'src/zen_transport_error.dart';
 export 'src/zen_transport_exception.dart';
 export 'src/zen_transport_header.dart';

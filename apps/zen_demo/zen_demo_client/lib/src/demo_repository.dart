@@ -14,13 +14,14 @@ import 'package:zen_transport/zen_transport.dart';
 ///
 /// [recoverSession] is passed straight through to both clients. Without it, /profile would start
 /// failing the moment the hour-long access token expired mid-session, even though the seven-day
-/// refresh token beside it was still good - the app repository owns the renewal, so the app has to
-/// hand it down here.
+/// refresh token beside it was still good. It has to be the identity repository that signs people in
+/// on [session], because only that one can tell whether the person who sent a refused request is
+/// still the one signed in.
 class DemoRepository {
   DemoRepository({
     required String baseUrl,
     required ZenSessionClient session,
-    Future<bool> Function()? recoverSession,
+    ZenSessionRecovery Function()? recoverSession,
   }) : _session = session,
        _wsUri = _webSocketUri(baseUrl),
        _json = ZenClient(

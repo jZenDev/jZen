@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:zen_identity/zen_identity.dart';
 import 'package:zen_transport/zen_transport.dart';
 
 import 'package:zen_demo_client/src/demo_repository.dart';
@@ -101,6 +104,78 @@ void main() {
 
       expect(result.isFailure, isTrue);
       expect(result.errorOrNull?.message, isNotEmpty);
+    });
+  });
+
+  // Wired as main.dart wires it: the identity repository is the recovery of both repositories.
+  group('a refused profile request', () {
+    late String cookieOwner;
+    late bool accessValid;
+    late List<String> profileRequests;
+    late Completer<void> profileAnswer;
+    late SupabaseIdentityRepository identity;
+    late DemoRepository demo;
+
+    http.Response json(int status, String body) => http.Response(
+      body,
+      status,
+      headers: {'content-type': 'application/json', 'x-zen-transport': 'json'},
+    );
+
+    setUp(() async {
+      profileRequests = [];
+      profileAnswer = Completer<void>();
+      final session = PassthroughSessionClient(
+        MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/v1/auth/login':
+              cookieOwner = request.body.contains('bob@') ? 'bob' : 'alice';
+              accessValid = true;
+              return json(200, '{"id":"$cookieOwner"}');
+            case '/api/v1/auth/refresh':
+              accessValid = true;
+              return json(200, '{"id":"$cookieOwner"}');
+            default:
+              profileRequests.add(cookieOwner);
+              if (accessValid) return json(200, '{"email":"$cookieOwner@b.com"}');
+              await profileAnswer.future;
+              return json(401, '{"code":"unauthorized","message":"Authentication required"}');
+          }
+        }),
+      );
+      ZenSessionRecovery recoverSession() => identity;
+      identity = SupabaseIdentityRepository(
+        client: ZenClient(
+          baseUrl: 'http://localhost:8080',
+          format: ZenTransportFormat.json,
+          httpClient: session,
+          recoverSession: recoverSession,
+        ),
+      );
+      demo = DemoRepository(
+        baseUrl: 'http://localhost:8080',
+        session: session,
+        recoverSession: recoverSession,
+      );
+      await identity.loginWithEmail(email: 'alice@b.com', password: 'secret1');
+      accessValid = false;
+    });
+
+    test('is sent again once the same person has a renewed session', () async {
+      profileAnswer.complete();
+
+      expect((await demo.profile()).dataOrNull?.email, 'alice@b.com');
+      expect(profileRequests, ['alice', 'alice']);
+    });
+
+    test('is not sent again as the person who signed in meanwhile', () async {
+      final profile = demo.profile();
+      await pumpEventQueue();
+      await identity.loginWithEmail(email: 'bob@b.com', password: 'secret1');
+      profileAnswer.complete();
+
+      expect((await profile).isFailure, isTrue);
+      expect(profileRequests, ['alice']);
     });
   });
 }

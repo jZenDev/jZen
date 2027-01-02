@@ -42,7 +42,7 @@ void main() {
     session = createSessionClient();
     // Wired exactly as main.dart wires it, including the 401 -> renew -> replay loop: a gate that
     // exercised a differently assembled client would prove less than it appears to.
-    Future<bool> recoverSession() async => (await identity.refreshSession()).isSuccess;
+    ZenSessionRecovery recoverSession() => identity;
     identity = SupabaseIdentityRepository(
       client: ZenClient(baseUrl: baseUrl, httpClient: session, recoverSession: recoverSession),
     );

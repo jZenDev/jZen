@@ -82,6 +82,21 @@ void main() {
     );
   });
 
+  test('a request carries the cookies of the moment it was made', () async {
+    // Connecting takes time. Somebody signing in during it must not lend their session to a
+    // request made before them.
+    final client = CookieJarClient();
+    addTearDown(client.close);
+
+    await client.get(baseUri.resolve('/login'));
+    final who = client.get(baseUri.resolve('/whoami'));
+    final csrf = client.post(baseUri.resolve('/echo-csrf'));
+    await client.clear();
+
+    expect(jsonDecode((await who).body)['token'], 'access-jwt');
+    expect(jsonDecode((await csrf).body)['header'], 'csrf-token');
+  });
+
   test('a fresh client without the cookie sends nothing', () async {
     final client = CookieJarClient();
     addTearDown(client.close);

@@ -23,6 +23,10 @@ contract).
   (`POST /api/v1/auth/{login,register,restore-password,confirm,logout,refresh}`,
   `GET /api/v1/auth/identity`) over `ZenClient`, and manages the session.
 - **Identity models** — the typed shapes the flows exchange.
+- **`isSessionRefused(ZenError)`** — whether a failed `refreshSession()` means the server refused the
+  session (a 401 with `unauthorized`, `invalid_credentials` or `email_not_confirmed`, or a
+  `ZenUnauthorizedError`). Anything else, such as no network or a 5xx, is a failure after which the
+  stored token is kept. A repository of your own signals a refusal with `ZenUnauthorizedError`.
 
 Auth on the server is framework-side too (the `AuthResource` in `zen-identity`), so the client
 contract and the server surface are two halves of the same capability.

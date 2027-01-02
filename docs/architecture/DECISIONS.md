@@ -15,6 +15,58 @@ Each entry: **what changed**, the **docs it supersedes**, and the **justificatio
 
 ---
 
+## ADR-106 — Only a refusal deletes a stored session
+
+**Date:** 2027-01-02. **Status:** proposed. **Refines:** ADR-023.
+
+### Decision
+
+- **When a native launch cannot renew its stored session, the refresh token is deleted only if the
+  server refused it.** `isSessionRefused(ZenError)` (`zen_identity`) says which: a 401 carrying
+  `unauthorized`, `invalid_credentials` or `email_not_confirmed`, or a `ZenUnauthorizedError`.
+- **The decision is by error code, not HTTP status.** `ZenTransportError` carries no status, and a
+  401 from a proxy or a captive portal is not the server's answer: it has no `ZenError`, and comes
+  from something that cannot judge the token.
+- **Anything else keeps the token**: no network, a timeout, a 5xx, a 429, an answer that is not the
+  server's own, and any code not in the list. Wrongly keeping a dead token costs one more refused
+  renewal; wrongly deleting a good one costs the session.
+- **`ZenSessionClient.suspend()` is not `clear()`.** `suspend()` empties the cookies in memory and
+  leaves the store, so nothing in this run sends or renews the session, including the renewal that a
+  later 401 (a mistyped password) triggers. `clear()` empties both and is for a session that is over.
+- **The app shows the sign-in screen, unchanged, for that run**, and the next launch resumes.
+
+### What this supersedes, and why
+
+- **"Restore feeds `POST /auth/refresh`"** (ADR-023; as built, `IdentitySessionStore` deleted the
+  token after any failure of that call) → **refined.** *Why:* a launch in a lift, on a plane or
+  during a server restart signed the person out for good, although nobody had refused the token.
+- **Not chosen: a "cannot reach the server" screen with a retry.** It is a new screen and new
+  wording in every application; keeping the token does not depend on it.
+
+### Consequence
+
+- **Breaking:** `suspend()` is an abstract member, so a `ZenSessionClient` written outside the
+  framework must implement it.
+- The three codes are a contract between `POST /auth/refresh` and the client, pinned on both sides
+  by `AuthResourceTest` and `session_refusal_test.dart`. A new refusal code has to be added to both;
+  until then the client keeps the token.
+- The web is unaffected: the browser keeps its own cookies.
+
+### Known limits
+
+- A 401 is the server's decision, not proof that the provider rejected this token. The server
+  answers `unauthorized` to a provider 4xx it does not recognise, such as a wrong API key, and the
+  client then deletes a token that may be good. Not fixed here.
+- Nothing retries within the run, and the sign-in screen does not say why it is shown.
+- The client has no request timeout of its own, so a server that accepts a request and never answers
+  keeps the launch waiting unless the application's HTTP client gives up.
+- `suspend()` does not cancel a request already sent; a late answer still delivers its cookies, so
+  that a rotated token is not lost. If an answer is lost altogether after the token was rotated, the
+  stored one may be refused at the next launch.
+- Not verified on a device or against a real keystore.
+
+---
+
 ## ADR-104 — A person's edit is written against the version they were shown
 
 **Date:** 2026-12-31. **Status:** accepted. **Refines:** ADR-065.

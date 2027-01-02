@@ -30,6 +30,19 @@ frames) and the generated Protobuf message classes.
   are **tracked** generated files (a Flutter developer must compile without `protoc` or a JDK);
   never hand-edit them, and `task verify:contracts` fails if they drift. See [`../README.md`](../README.md).
 
+## 🔑 Sessions
+
+`createSessionClient(store: ...)` returns a `ZenSessionClient`, the HTTP client that carries the
+session cookies. On native it keeps the refresh token in the `TokenStore`; in a browser the
+cookies are the browser's and these calls do nothing.
+
+- `restore()` loads a stored, unexpired token into the client. It does not renew it.
+- `suspend()` stops sending the session and keeps the stored token, for a renewal that failed
+  without being refused.
+- `clear()` ends the session in the client and in the store.
+
+`suspend()` is abstract, so a `ZenSessionClient` of your own must implement it.
+
 ## ⚙️ Client config is compile-time
 
 Wire format and platform come from `String.fromEnvironment` build defines (`ZEN_ENV`,

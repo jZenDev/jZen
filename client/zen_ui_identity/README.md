@@ -43,6 +43,13 @@ ProviderScope(
 );
 ```
 
+For a native session to survive a restart, also override `sessionClientProvider` with the session
+client the repository sends through, the same instance (see
+[`../zen_secure_store/README.md`](../zen_secure_store/README.md)). At launch
+`identitySessionStoreProvider` renews the stored session. If the server refuses it, the token is
+deleted; if the renewal fails otherwise (no network, a server that is down), the app is signed out
+for this run and the next launch tries again.
+
 ### 2. Theming
 
 ```dart

@@ -40,6 +40,10 @@ Only the refresh token, and only ever one value. The access token stays in memor
 hour and is re-obtainable from the refresh token, so writing it down would widen what sits at
 rest to save a single round trip.
 
+It is deleted when the server refuses it at a launch, when a logout reaches the server, and when it
+has expired or cannot be decoded. A launch that cannot renew it for any other reason (no network, a
+server that is down) keeps it for the next launch.
+
 Persisting to the OS store rather than a file is a requirement, not a preference — OWASP
 MASVS-STORAGE-1. An app-support file is readable by any process running as the user on macOS and
 rides along in device backups on mobile, which would make persistence a downgrade.

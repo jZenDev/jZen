@@ -448,6 +448,11 @@ fixing. Three places this is a stated rule rather than a habit:
   disables the negotiation seam on whichever platform it is wrong for.
 - **No task swallows a failure** — see "Orchestration" above.
 
+**A failed session renewal is not a refusal** (ADR-106). The client deletes a stored refresh token
+only on the 401 codes `POST /api/v1/auth/refresh` refuses with (`unauthorized`,
+`invalid_credentials`, `email_not_confirmed`). Those codes are a contract, pinned by
+`AuthResourceTest` on the server and `session_refusal_test.dart` on the client; change them together.
+
 ## Work happens inside this repository
 
 All work happens inside `jZen/`. Nothing in a build, a task, or a tool run reaches outside the

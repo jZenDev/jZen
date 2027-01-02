@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `ZenSessionClient` has a new abstract member, `suspend()`, which stops sending the session and leaves the stored token for a later `restore()`. A subclass outside the framework must implement it (ADR-106, #381).
+
 ## 0.1.0
 
 - Initial release. The dual-mode transport seam and the HTTP client:
